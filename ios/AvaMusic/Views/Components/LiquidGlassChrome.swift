@@ -9,8 +9,8 @@ struct CenteredPageHeader<Leading: View, Trailing: View>: View {
     init(
         title: String,
         subtitle: String? = nil,
-        @ViewBuilder leading: @escaping () -> Leading = { Color.clear.frame(width: 36, height: 36) },
-        @ViewBuilder trailing: @escaping () -> Trailing = { Color.clear.frame(width: 36, height: 36) }
+        @ViewBuilder leading: @escaping () -> Leading,
+        @ViewBuilder trailing: @escaping () -> Trailing
     ) {
         self.title = title
         self.subtitle = subtitle
@@ -38,6 +38,21 @@ struct CenteredPageHeader<Leading: View, Trailing: View>: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 4)
+    }
+}
+
+extension CenteredPageHeader where Trailing == AnyView {
+    init(
+        title: String,
+        subtitle: String? = nil,
+        @ViewBuilder leading: @escaping () -> Leading
+    ) {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            leading: leading,
+            trailing: { AnyView(Color.clear.frame(width: 38, height: 38)) }
+        )
     }
 }
 

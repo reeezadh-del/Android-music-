@@ -17,7 +17,7 @@ public final class AudioPlaybackManager {
     private var currentIndex: Int = 0
     private var player: AVPlayer?
     private var timeObserver: Any?
-    private var endObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var endObserver: NSObjectProtocol?
 
     public init() {
         configureAudioSession()

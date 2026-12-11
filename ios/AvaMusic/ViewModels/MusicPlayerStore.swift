@@ -38,17 +38,23 @@ public final class MusicPlayerStore {
     public private(set) var downloadStates: [String: TrackDownloadStatus] = [:]
     public var statusMessage: String?
 
-    public let playback = AudioPlaybackManager()
-    private let preferences = MusicPreferencesStore()
-    private let trendingRepository = TrendingIranianRepository()
-    private let youtubeRepository = YouTubeMusicRepository()
-    private lazy var downloadManager = TrackDownloadManager(preferences: preferences)
+    public let playback: AudioPlaybackManager
+    private let preferences: MusicPreferencesStore
+    private let trendingRepository: TrendingIranianRepository
+    private let youtubeRepository: YouTubeMusicRepository
+    private let downloadManager: TrackDownloadManager
 
     public init() {
-        self.themeMode = preferences.loadThemeMode()
-        self.favoriteTracks = preferences.loadFavorites()
-        self.downloadedTracks = preferences.loadDownloadedTracks()
-        self.importedTracks = preferences.loadImportedTracks()
+        let prefs = MusicPreferencesStore()
+        self.playback = AudioPlaybackManager()
+        self.preferences = prefs
+        self.trendingRepository = TrendingIranianRepository()
+        self.youtubeRepository = YouTubeMusicRepository()
+        self.downloadManager = TrackDownloadManager(preferences: prefs)
+        self.themeMode = prefs.loadThemeMode()
+        self.favoriteTracks = prefs.loadFavorites()
+        self.downloadedTracks = prefs.loadDownloadedTracks()
+        self.importedTracks = prefs.loadImportedTracks()
         refreshDownloadBadges()
     }
 

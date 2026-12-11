@@ -260,7 +260,7 @@ public actor TrendingIranianRepository {
     }
 
     private static func parseTitleAndArtist(_ raw: String) -> (title: String, artist: String) {
-        var cleaned = raw
+        let cleaned = raw
             .replacingOccurrences(of: "دانلود آهنگ جدید", with: "")
             .replacingOccurrences(of: "دانلود آهنگ", with: "")
             .replacingOccurrences(of: "دانلود ریمیکس", with: "")

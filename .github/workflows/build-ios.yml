@@ -33,17 +33,19 @@ jobs:
             -scheme AvaMusic \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/build/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            clean build \
-            CONFIGURATION_BUILD_DIR=./build/Release-iphoneos
+            clean build
 
       - name: Package Unsigned IPA (for Sideloadly / AltStore / TrollStore)
         working-directory: ios
         run: |
+          rm -rf build/Payload build/AvaMusic-unsigned.ipa
           mkdir -p build/Payload
-          cp -R build/Release-iphoneos/AvaMusic.app build/Payload/
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/AvaMusic.app build/Payload/
           cd build && zip -r AvaMusic-unsigned.ipa Payload
 
       - name: Upload Unsigned IPA Artifact
