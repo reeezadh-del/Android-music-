@@ -231,12 +231,12 @@ fun OnlineMusicScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(50),
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.primary
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                                 ),
                                 modifier = Modifier.testTag("trending_cat_${category.name}")
                             )
@@ -263,12 +263,12 @@ fun OnlineMusicScreen(
                                         modifier = Modifier.size(14.dp)
                                     )
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(50),
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.secondary
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.primary
                                 ),
                                 modifier = Modifier.testTag("trending_preset_${preset.name}")
                             )
@@ -325,12 +325,12 @@ fun OnlineMusicScreen(
                                         modifier = Modifier.size(15.dp)
                                     )
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(50),
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.tertiary
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                                 ),
                                 modifier = Modifier.testTag("online_style_${style.name}")
                             )
@@ -387,12 +387,12 @@ fun OnlineMusicScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(50),
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.secondary
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                                 ),
                                 modifier = Modifier.testTag("yt_cat_${category.name}")
                             )

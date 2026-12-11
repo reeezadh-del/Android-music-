@@ -20,8 +20,6 @@ import com.example.drive.GoogleDriveDatabaseManager
 import com.example.player.AppTab
 import com.example.player.AppThemeMode
 import com.example.player.AudioVoiceRecorder
-import com.example.player.AutoSpeedVolumeManager
-import com.example.player.AutoSpeedVolumeState
 import com.example.player.FavoriteTracksRepository
 import com.example.player.MusicLibraryRepository
 import com.example.player.MusicPlaybackService
@@ -30,7 +28,6 @@ import com.example.player.MusicTrack
 import com.example.player.OnlineDiscoverStyle
 import com.example.player.OnlineSubSection
 import com.example.player.RepeatModeOption
-import com.example.player.SpeedVolumeSensitivity
 import com.example.player.TrackCommentUi
 import com.example.player.TrackDownloadManager
 import com.example.player.TrackDownloadStatus
@@ -105,7 +102,6 @@ class MusicPlayerViewModel(
     private val userAccountRepository: UserAccountRepository?,
     private val driveDbManager: GoogleDriveDatabaseManager,
     val currentUserId: String,
-    private val autoSpeedVolumeManager: AutoSpeedVolumeManager? = null,
     private val favoriteTracksRepository: FavoriteTracksRepository? = null,
     private val trackSocialRepository: TrackSocialRepository? = null,
     private val youTubeMusicRepository: YouTubeMusicRepository = YouTubeMusicRepository(),
@@ -270,9 +266,6 @@ class MusicPlayerViewModel(
     private val _favoritesCloudError = MutableStateFlow<String?>(null)
     private val _isSyncingFavorites = MutableStateFlow(false)
     private var hasCompletedInitialCloudBackfill = false
-
-    val autoSpeedVolumeState: StateFlow<AutoSpeedVolumeState> =
-        autoSpeedVolumeManager?.state ?: MutableStateFlow(AutoSpeedVolumeState()).asStateFlow()
 
     private fun isCloudFavoritesActive(): Boolean {
         if (favoriteTracksRepository == null || currentUserId == "guest") return false
@@ -1627,6 +1620,15 @@ class MusicPlayerViewModel(
                     _statusMessage.value = "جستجوی هوشمند: «$displayQuery»"
                 }
             }
+            AppTab.SEARCH -> {
+                _activeTab.value = AppTab.SEARCH
+                _searchQuery.value = effectiveQuery
+                if (effectiveQuery.isNotBlank()) {
+                    _youtubeSearchQuery.value = effectiveQuery
+                    loadYoutubeTracks(forceRefresh = true)
+                    _statusMessage.value = "جستجوی هوشمند: «$effectiveQuery»"
+                }
+            }
         }
         if (closeDialog) {
             _aiVoiceState.value = AiVoiceSearchUiState.Idle
@@ -1648,36 +1650,6 @@ class MusicPlayerViewModel(
 
     fun setFilter(filter: TrackFilter) {
         _activeFilter.value = filter
-    }
-
-    fun setSpeedVolumeEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            preferences.setSpeedVolumeEnabled(enabled)
-            if (enabled) {
-                autoSpeedVolumeManager?.syncBackgroundServiceFromForeground()
-            }
-        }
-    }
-
-    fun setSpeedVolumeSensitivity(sensitivity: SpeedVolumeSensitivity) {
-        viewModelScope.launch {
-            preferences.setSpeedVolumeSensitivity(sensitivity)
-        }
-    }
-
-    fun setOnlyWhenAndroidAutoConnected(onlyAndroidAuto: Boolean) {
-        viewModelScope.launch {
-            preferences.setOnlyWhenAndroidAutoConnected(onlyAndroidAuto)
-        }
-    }
-
-    fun syncSpeedVolumeBackgroundService() {
-        autoSpeedVolumeManager?.refreshPermissionState()
-        autoSpeedVolumeManager?.syncBackgroundServiceFromForeground()
-    }
-
-    fun refreshAutoSpeedPermission() {
-        autoSpeedVolumeManager?.refreshPermissionState()
     }
 
     fun clearMessage() {

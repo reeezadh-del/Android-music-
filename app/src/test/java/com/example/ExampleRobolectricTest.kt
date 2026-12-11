@@ -44,6 +44,9 @@ class ExampleRobolectricTest {
         )
         val perms = pkgInfo.requestedPermissions?.toSet().orEmpty()
         assertTrue(perms.contains(Manifest.permission.INTERNET))
+        assertFalse(perms.contains(Manifest.permission.ACCESS_FINE_LOCATION))
+        assertFalse(perms.contains(Manifest.permission.ACCESS_COARSE_LOCATION))
+        assertFalse(perms.contains(Manifest.permission.FOREGROUND_SERVICE_LOCATION))
 
         val sessionIntent = Intent("androidx.media3.session.MediaSessionService").apply {
             `package` = context.packageName
@@ -299,153 +302,6 @@ class ExampleRobolectricTest {
         }
         org.robolectric.Shadows.shadowOf(context.packageManager).addOrUpdateProvider(providerInfo)
         assertTrue(com.example.player.MusicPlaybackService.hasCarConnectionProvider(context))
-    }
-
-    @Test
-    fun `auto speed volume manager boosts STREAM_MUSIC with speed while connected and resets baseline on disconnect`() = runTest {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val app = context.applicationContext as android.app.Application
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-        audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 10, 0)
-
-        org.robolectric.Shadows.shadowOf(app).grantPermissions(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        )
-
-        val prefs = MusicPreferences(context)
-        prefs.setSpeedVolumeEnabled(true)
-        prefs.setOnlyWhenAndroidAutoConnected(true)
-        prefs.setSpeedVolumeSensitivity(com.example.player.SpeedVolumeSensitivity.STRONG)
-
-        val stored = prefs.prefsFlow.first()
-        assertTrue(stored.speedVolumeEnabled)
-        assertTrue(stored.onlyWhenAndroidAutoConnected)
-        assertEquals(com.example.player.SpeedVolumeSensitivity.STRONG, stored.speedVolumeSensitivity)
-
-        val manager = com.example.player.AutoSpeedVolumeManager(context, prefs)
-        manager.refreshPermissionState()
-        manager.setCarConnectionOverrideForTest(true)
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-
-        manager.onSpeedSampleForTest(0f)
-        val lowSpeedVol = manager.state.value.appliedVolumeFraction
-        val lowStreamVol = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-
-        manager.onSpeedSampleForTest(65f)
-        manager.onSpeedSampleForTest(85f)
-        manager.onSpeedSampleForTest(105f)
-        val highSpeedVol = manager.state.value.appliedVolumeFraction
-        val highStreamVol = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-
-        assertTrue(manager.state.value.isAndroidAutoConnected)
-        assertTrue(manager.state.value.hasLocationPermission)
-        assertTrue("Expected highSpeedVol ($highSpeedVol) > lowSpeedVol ($lowSpeedVol)", highSpeedVol > lowSpeedVol)
-        assertTrue("Expected STREAM_MUSIC at high speed ($highStreamVol) > low speed ($lowStreamVol)", highStreamVol > lowStreamVol)
-
-        // Slowing back down to stationary must reduce STREAM_MUSIC smoothly as well.
-        repeat(8) { manager.onSpeedSampleForTest(0f) }
-        val slowedStreamVol = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-        assertTrue("Expected STREAM_MUSIC after slowing down ($slowedStreamVol) < high speed ($highStreamVol)", slowedStreamVol < highStreamVol)
-
-        // Disconnecting from Android Auto must restore the user's baseline STREAM_MUSIC (10)
-        manager.setCarConnectionOverrideForTest(false)
-        assertFalse(manager.state.value.isAndroidAutoConnected)
-        assertEquals(1.0f, manager.state.value.appliedVolumeFraction, 0.0001f)
-        assertEquals(0f, manager.state.value.currentSpeedKmh, 0.0001f)
-        assertEquals(10, audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
-    }
-
-    @Test
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    fun `speed volume background service uses LocationManager and MediaSession to boost phone STREAM_MUSIC on speed increase`() = runTest {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val app = context.applicationContext as AvaMusicApplication
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-        audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 9, 0)
-
-        org.robolectric.Shadows.shadowOf(app).grantPermissions(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        )
-
-        // Verify manifest registration for SpeedVolumeService
-        val serviceComponent = android.content.ComponentName(context, com.example.player.SpeedVolumeService::class.java)
-        val serviceInfo = context.packageManager.getServiceInfo(serviceComponent, 0)
-        assertFalse(serviceInfo.exported)
-        assertEquals(
-            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-            serviceInfo.foregroundServiceType
-        )
-
-        app.preferences.setSpeedVolumeEnabled(true)
-        app.preferences.setOnlyWhenAndroidAutoConnected(false)
-        app.preferences.setSpeedVolumeSensitivity(com.example.player.SpeedVolumeSensitivity.STRONG)
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-
-        val playbackController = org.robolectric.Robolectric.buildService(com.example.player.MusicPlaybackService::class.java)
-        playbackController.create()
-        val playbackBinder = playbackController.get().onBind(
-            Intent("androidx.media3.session.MediaLibraryService")
-        ) ?: android.os.Binder()
-        org.robolectric.Shadows.shadowOf(app).setComponentNameAndServiceForBindService(
-            android.content.ComponentName(context, com.example.player.MusicPlaybackService::class.java),
-            playbackBinder
-        )
-
-        val speedController = org.robolectric.Robolectric.buildService(
-            com.example.player.SpeedVolumeService::class.java,
-            Intent(context, com.example.player.SpeedVolumeService::class.java)
-                .setAction(com.example.player.SpeedVolumeService.ACTION_START_MONITORING)
-        )
-        speedController.create().startCommand(0, 0)
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-
-        try {
-            val service = speedController.get()
-            assertTrue(com.example.player.SpeedVolumeService.isServiceRunning)
-
-            val stationaryLoc = android.location.Location(android.location.LocationManager.GPS_PROVIDER).apply {
-                latitude = 35.6892
-                longitude = 51.3890
-                speed = 0f
-                time = 1_000_000L
-            }
-            service.handleLocationSample(stationaryLoc)
-            val lowVolume = service.currentComputedVolume()
-            val lowStreamVol = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-
-            val fastLoc1 = android.location.Location(android.location.LocationManager.GPS_PROVIDER).apply {
-                latitude = 35.6910
-                longitude = 51.3910
-                speed = 25f // 90 km/h
-                time = 1_002_000L
-            }
-            val fastLoc2 = android.location.Location(android.location.LocationManager.GPS_PROVIDER).apply {
-                latitude = 35.6930
-                longitude = 51.3930
-                speed = 30f // 108 km/h
-                time = 1_004_000L
-            }
-            service.handleLocationSample(fastLoc1)
-            service.handleLocationSample(fastLoc2)
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-
-            val highVolume = service.currentComputedVolume()
-            val highStreamVol = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-            assertTrue("Expected smoothed speed > 50 km/h, was ${service.currentComputedSpeed()}", service.currentComputedSpeed() > 50f)
-            assertTrue("Expected highVolume ($highVolume) > lowVolume ($lowVolume)", highVolume > lowVolume)
-            assertTrue("Expected STREAM_MUSIC at high speed ($highStreamVol) > low speed ($lowStreamVol)", highStreamVol > lowStreamVol)
-            assertEquals(highVolume, app.autoSpeedVolumeManager.state.value.appliedVolumeFraction, 0.001f)
-            assertEquals(highStreamVol, app.autoSpeedVolumeManager.state.value.streamVolumeIndex)
-        } finally {
-            speedController.destroy()
-            playbackController.destroy()
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        }
-
-        assertFalse(com.example.player.SpeedVolumeService.isServiceRunning)
-        assertEquals(9, audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
     }
 
     @Test

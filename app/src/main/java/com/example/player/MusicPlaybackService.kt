@@ -3,12 +3,10 @@ package com.example.player
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.media3.common.util.BackgroundExecutor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -17,8 +15,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionResult
 import com.example.AvaMusicApplication
 import com.example.MainActivity
 import com.google.common.collect.ImmutableList
@@ -71,21 +67,6 @@ class MusicPlaybackService : MediaLibraryService() {
 
         player = exoPlayer
         mediaLibrarySession = buildMediaLibrarySessionSafely(exoPlayer, activityIntent)
-        val speedManager = (application as? AvaMusicApplication)?.autoSpeedVolumeManager
-        speedManager?.apply {
-            attachPlayer(exoPlayer)
-            startMonitoringConnection()
-        }
-        exoPlayer.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) {
-                    val current = speedManager?.state?.value ?: return
-                    if (current.isActiveForDriving && current.hasLocationPermission) {
-                        speedManager.syncBackgroundServiceFromForeground()
-                    }
-                }
-            }
-        })
     }
 
     private fun buildMediaLibrarySessionSafely(
@@ -121,10 +102,6 @@ class MusicPlaybackService : MediaLibraryService() {
     }
 
     companion object {
-        const val ACTION_SET_SPEED_VOLUME = "com.example.player.ACTION_SET_SPEED_VOLUME"
-        const val EXTRA_SPEED_KMH = "extra_speed_kmh"
-        const val EXTRA_VOLUME_FRACTION = "extra_volume_fraction"
-
         internal const val CAR_CONNECTION_AUTHORITY = "androidx.car.app.connection"
         private const val CAR_CONNECTION_OBSERVER_PREFIX =
             "androidx.media3.session.AndroidAutoConnectionStateObserver"
@@ -156,10 +133,6 @@ class MusicPlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         serviceScope.cancel()
-        SpeedVolumeService.stop(this)
-        val appManager = (application as? AvaMusicApplication)?.autoSpeedVolumeManager
-        player?.let { appManager?.detachPlayer(it) }
-        appManager?.stopMonitoringConnection()
         mediaLibrarySession?.run {
             player.release()
             release()
@@ -213,57 +186,6 @@ class MusicPlaybackService : MediaLibraryService() {
     }
 
     private inner class AutoLibrarySessionCallback : MediaLibrarySession.Callback {
-
-        override fun onConnect(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo
-        ): MediaSession.ConnectionResult {
-            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
-                .buildUpon()
-                .add(SessionCommand(ACTION_SET_SPEED_VOLUME, Bundle.EMPTY))
-                .build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(sessionCommands)
-                .build()
-        }
-
-        override fun onCustomCommand(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            customCommand: SessionCommand,
-            args: Bundle
-        ): ListenableFuture<SessionResult> {
-            if (customCommand.customAction == ACTION_SET_SPEED_VOLUME) {
-                val volumeFraction = args.getFloat(EXTRA_VOLUME_FRACTION, 1.0f).coerceIn(0.1f, 1.0f)
-                val speedKmh = args.getFloat(EXTRA_SPEED_KMH, 0f).coerceAtLeast(0f)
-                val speedManager = (application as? AvaMusicApplication)?.autoSpeedVolumeManager
-                if (speedManager != null) {
-                    speedManager.onServiceVolumeApplied(speedKmh, volumeFraction)
-                } else {
-                    player?.volume = volumeFraction
-                }
-                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-            }
-            return super.onCustomCommand(session, controller, customCommand, args)
-        }
-
-        override fun onPostConnect(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo
-        ) {
-            (application as? AvaMusicApplication)
-                ?.autoSpeedVolumeManager
-                ?.updateConnectedControllers(session)
-        }
-
-        override fun onDisconnected(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo
-        ) {
-            (application as? AvaMusicApplication)
-                ?.autoSpeedVolumeManager
-                ?.updateConnectedControllers(session)
-        }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,

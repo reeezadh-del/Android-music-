@@ -1,0 +1,382 @@
+import SwiftUI
+
+struct CenteredPageHeader<Leading: View, Trailing: View>: View {
+    let title: String
+    let subtitle: String?
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+
+    init(
+        title: String,
+        subtitle: String? = nil,
+        @ViewBuilder leading: @escaping () -> Leading = { Color.clear.frame(width: 36, height: 36) },
+        @ViewBuilder trailing: @escaping () -> Trailing = { Color.clear.frame(width: 36, height: 36) }
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.leading = leading
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        HStack {
+            leading()
+            Spacer()
+            VStack(spacing: 1) {
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.primary)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            trailing()
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+    }
+}
+
+struct AlbumArtworkView: View {
+    let uri: String
+    let size: CGFloat
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        Group {
+            if let url = URL(string: uri), !uri.isEmpty, uri.hasPrefix("http") {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    default:
+                        placeholder
+                    }
+                }
+            } else {
+                placeholder
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+
+    private var placeholder: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Color.secondary.opacity(0.18))
+            Image(systemName: "music.note")
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct LiquidGlassMiniPlayer: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let track: MusicTrack?
+    let isPlaying: Bool
+    let progress: Double
+    let onTapBar: () -> UnitAction
+    let onPlayPause: () -> Void
+    let onNext: () -> Void
+
+    typealias UnitAction = () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                AlbumArtworkView(
+                    uri: track?.artworkUri ?? "",
+                    size: 36,
+                    cornerRadius: 9
+                )
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(track?.title ?? "در حال پخش نیست")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if let artist = track?.artist {
+                        Text(artist)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                Button(action: onPlayPause) {
+                    Image(systemName: (track != nil && isPlaying) ? "pause.fill" : "play.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
+                }
+
+                Button(action: onNext) {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(track == nil ? Color.secondary.opacity(0.45) : Color.primary)
+                        .frame(width: 44, height: 44)
+                }
+                .disabled(track == nil)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 54)
+
+            if track != nil {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.secondary.opacity(0.18))
+                        Capsule()
+                            .fill(LiquidGlassPalette.accentBlue(for: colorScheme))
+                            .frame(width: max(0, geo.size.width * min(max(progress, 0), 1)))
+                    }
+                }
+                .frame(height: 2)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 3)
+            }
+        }
+        .contentShape(Capsule())
+        .onTapGesture { onTapBar() }
+        .liquidGlassCapsule()
+        .padding(.horizontal, 14)
+    }
+}
+
+struct LiquidGlassTabBar: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let activeTab: AppTab
+    let onSelectTab: (AppTab) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(AppTab.allCases) { tab in
+                let selected = activeTab == tab
+                let accent = LiquidGlassPalette.accentBlue(for: colorScheme)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        onSelectTab(tab)
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.sfSymbol)
+                            .font(.system(size: 19, weight: .semibold))
+                        Text(tab.labelFa)
+                            .font(.system(size: 10, weight: selected ? .bold : .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(selected ? accent : Color.primary.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 48)
+                    .background(
+                        Capsule()
+                            .fill(selected ? LiquidGlassPalette.activeTabPill(for: colorScheme) : Color.clear)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .liquidGlassCapsule()
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
+    }
+}
+
+struct TrackRowView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let track: MusicTrack
+    let isCurrent: Bool
+    let isResolving: Bool
+    let downloadStatus: TrackDownloadStatus?
+    let onPlay: () -> Void
+    let onToggleFavorite: () -> Void
+    let onDownload: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AlbumArtworkView(uri: track.artworkUri, size: 50, cornerRadius: 10)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(track.title)
+                    .font(.subheadline.weight(isCurrent ? .bold : .semibold))
+                    .foregroundStyle(isCurrent ? LiquidGlassPalette.accentRed(for: colorScheme) : .primary)
+                    .lineLimit(1)
+
+                HStack(spacing: 6) {
+                    Text(track.artist)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    if track.durationMs > 0 {
+                        Text("• \(DurationFormatter.format(track.durationMs))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Spacer()
+
+            if isResolving {
+                ProgressView()
+                    .frame(width: 40, height: 40)
+            }
+
+            if let onDownload {
+                Button(action: onDownload) {
+                    switch downloadStatus {
+                    case .downloading:
+                        ProgressView()
+                            .frame(width: 40, height: 40)
+                    case .downloaded:
+                        Image(systemName: "arrow.down.circle.fill")
+                            .foregroundStyle(LiquidGlassPalette.accentBlue(for: colorScheme))
+                            .frame(width: 40, height: 40)
+                    default:
+                        Image(systemName: "arrow.down.circle")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, height: 40)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button(action: onToggleFavorite) {
+                Image(systemName: track.isFavorite ? "heart.fill" : "heart")
+                    .foregroundStyle(track.isFavorite ? LiquidGlassPalette.accentRed(for: colorScheme) : .secondary)
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isCurrent ? LiquidGlassPalette.elevatedCard(for: colorScheme) : Color.clear)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { onPlay() }
+    }
+}
+
+struct NowPlayingSheetView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
+    let store: MusicPlayerStore
+
+    var body: some View {
+        let track = store.playback.currentTrack
+        let duration = max(1, Double(store.playback.durationMs))
+        let position = Double(store.playback.positionMs)
+
+        VStack(spacing: 22) {
+            Capsule()
+                .fill(Color.secondary.opacity(0.4))
+                .frame(width: 42, height: 5)
+                .padding(.top, 12)
+
+            Spacer()
+
+            AlbumArtworkView(
+                uri: track?.artworkUri ?? "",
+                size: 270,
+                cornerRadius: 22
+            )
+            .shadow(radius: 20)
+
+            VStack(spacing: 6) {
+                Text(track?.title ?? "در حال پخش نیست")
+                    .font(.title2.weight(.bold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                Text(track?.artist ?? "")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 24)
+
+            if let track {
+                VStack(spacing: 4) {
+                    Slider(
+                        value: Binding(
+                            get: { min(max(position / duration, 0), 1) },
+                            set: { store.playback.seek(toMs: Int64($0 * duration)) }
+                        )
+                    )
+                    .tint(LiquidGlassPalette.accentBlue(for: colorScheme))
+
+                    HStack {
+                        Text(DurationFormatter.format(store.playback.positionMs))
+                        Spacer()
+                        Text(DurationFormatter.format(store.playback.durationMs))
+                    }
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 24)
+
+                HStack(spacing: 28) {
+                    Button { store.playback.shuffleEnabled.toggle() } label: {
+                        Image(systemName: "shuffle")
+                            .font(.title3)
+                            .foregroundStyle(store.playback.shuffleEnabled ? LiquidGlassPalette.accentBlue(for: colorScheme) : .secondary)
+                    }
+                    Button { store.playback.skipPrevious() } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.title)
+                    }
+                    Button { store.playback.togglePlayPause() } label: {
+                        Image(systemName: store.playback.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                            .font(.system(size: 64))
+                    }
+                    Button { store.playback.skipNext() } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.title)
+                    }
+                    Button { store.playback.cycleRepeatMode() } label: {
+                        Image(systemName: store.playback.repeatMode == .one ? "repeat.1" : "repeat")
+                            .font(.title3)
+                            .foregroundStyle(store.playback.repeatMode == .off ? .secondary : LiquidGlassPalette.accentBlue(for: colorScheme))
+                    }
+                }
+                .foregroundStyle(.primary)
+
+                HStack(spacing: 24) {
+                    Button { store.toggleFavorite(track) } label: {
+                        Label(
+                            track.isFavorite ? "حذف از علاقه‌مندی" : "افزودن به علاقه‌مندی",
+                            systemImage: track.isFavorite ? "heart.fill" : "heart"
+                        )
+                        .font(.subheadline.weight(.medium))
+                    }
+                    if track.isOnline && !track.isDownloaded {
+                        Button { store.downloadTrack(track) } label: {
+                            Label("دانلود آفلاین", systemImage: "arrow.down.circle")
+                                .font(.subheadline.weight(.medium))
+                        }
+                    }
+                }
+                .tint(LiquidGlassPalette.accentBlue(for: colorScheme))
+            }
+
+            Spacer()
+
+            Button("بستن") { dismiss() }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LiquidGlassPalette.canvasBackground(for: colorScheme))
+    }
+}

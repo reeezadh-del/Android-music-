@@ -5,7 +5,6 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.example.diagnostics.CrashReporter
 import com.example.drive.GoogleDriveDatabaseManager
-import com.example.player.AutoSpeedVolumeManager
 import com.example.player.MusicLibraryRepository
 import com.example.player.MusicPreferences
 import com.example.player.TrendingIranianRepository
@@ -32,9 +31,6 @@ class AvaMusicApplication : Application(), ImageLoaderFactory {
     lateinit var driveDbManager: GoogleDriveDatabaseManager
         private set
 
-    lateinit var autoSpeedVolumeManager: AutoSpeedVolumeManager
-        private set
-
     override fun onCreate() {
         CrashReporter.install(this)
         super.onCreate()
@@ -58,7 +54,6 @@ class AvaMusicApplication : Application(), ImageLoaderFactory {
             trendingRepository = trendingRepository
         )
         driveDbManager = GoogleDriveDatabaseManager(this)
-        autoSpeedVolumeManager = AutoSpeedVolumeManager(this, preferences)
     }
 
     override fun newImageLoader(): ImageLoader {

@@ -1,0 +1,55 @@
+name: Build iOS App
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build Unsigned iOS Release
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project AvaMusic.xcodeproj \
+            -scheme AvaMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build \
+            CONFIGURATION_BUILD_DIR=./build/Release-iphoneos
+
+      - name: Package Unsigned IPA (for Sideloadly / AltStore / TrollStore)
+        working-directory: ios
+        run: |
+          mkdir -p build/Payload
+          cp -R build/Release-iphoneos/AvaMusic.app build/Payload/
+          cd build && zip -r AvaMusic-unsigned.ipa Payload
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AvaMusic-iOS-unsigned-ipa
+          path: ios/build/AvaMusic-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30

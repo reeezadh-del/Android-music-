@@ -21,9 +21,10 @@ enum class TrackFilter(val labelFa: String) {
 }
 
 enum class AppTab(val labelFa: String) {
-    LIBRARY("کتابخانه من"),
+    LIBRARY("کتابخانه"),
     ONLINE("آنلاین"),
-    FAVORITES("علاقه‌مندی‌ها")
+    FAVORITES("علاقه‌مندی"),
+    SEARCH("جستجو")
 }
 
 enum class OnlineSubSection(val labelFa: String) {

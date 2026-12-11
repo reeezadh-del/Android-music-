@@ -187,14 +187,14 @@ fun AuthGateScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        listOf("جستجوی صوتی AI", "ترند اینستا", "حالت رانندگی").forEach { badge ->
+                        listOf("جستجوی صوتی AI", "ترند اینستا", "یوتیوب موزیک").forEach { badge ->
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(50),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                                 modifier = Modifier.border(
-                                    1.dp,
+                                    0.6.dp,
                                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                                    RoundedCornerShape(10.dp)
+                                    RoundedCornerShape(50)
                                 )
                             ) {
                                 Text(

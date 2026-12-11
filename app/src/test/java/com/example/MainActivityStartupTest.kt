@@ -154,6 +154,8 @@ class MainActivityStartupTest {
             }
             assertEquals(AppThemeMode.LIGHT, kotlinx.coroutines.runBlocking { app.preferences.prefsFlow.first().themeMode })
             composeRule.onNodeWithTag("nav_tab_library").assertIsDisplayed()
+            composeRule.onNodeWithTag("nav_tab_search").assertIsDisplayed()
+            composeRule.onNodeWithTag("mini_player_bar").assertIsDisplayed()
             composeRule.onNodeWithTag("voice_search_library_button").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             if (composeRule.onAllNodesWithTag("ai_voice_dismiss_button").fetchSemanticsNodes().isNotEmpty()) {
@@ -219,16 +221,23 @@ class MainActivityStartupTest {
             composeRule.waitUntil(3_000) {
                 composeRule.onAllNodesWithTag("favorite_row_fav_test_1").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("favorite_row_fav_test_1").assertIsDisplayed()
+            composeRule.onNodeWithTag("favorites_play_all_button").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("favorites_shuffle_all_button").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("favorite_row_fav_test_1").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("favorites_download_btn_fav_test_1").assertIsDisplayed()
-            composeRule.onNodeWithTag("favorites_play_all_button").assertIsDisplayed()
-            composeRule.onNodeWithTag("favorites_shuffle_all_button").assertIsDisplayed()
 
             composeRule.onNodeWithTag("favorites_remove_btn_fav_test_1").performClick()
             composeRule.waitUntil(3_000) {
                 composeRule.onAllNodesWithTag("favorites_empty_card").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("favorites_empty_card").assertIsDisplayed()
+
+            composeRule.onNodeWithTag("nav_tab_search").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithTag("search_screen").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("search_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("global_search_input").assertIsDisplayed()
 
             composeRule.onNodeWithTag("nav_tab_library").performClick()
             composeRule.waitForIdle()
@@ -238,24 +247,8 @@ class MainActivityStartupTest {
             composeRule.onNodeWithTag("filter_ALL").performScrollTo().assertIsDisplayed().performClick()
             composeRule.waitForIdle()
 
-            composeRule.onNodeWithTag("auto_speed_volume_button").performScrollTo().assertIsDisplayed().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("speed_volume_switch").assertIsDisplayed()
-            composeRule.onNodeWithTag("speed_volume_sensitivity_STRONG").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("speed_volume_close_button").performClick()
-            composeRule.waitForIdle()
-
-            composeRule.onNodeWithTag("driving_mode_button").performScrollTo().assertIsDisplayed().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("driving_mode_overlay").assertIsDisplayed()
-            composeRule.onNodeWithTag("driving_mode_speed_value").assertIsDisplayed()
-            composeRule.onNodeWithTag("driving_mode_volume_value").assertIsDisplayed()
-            composeRule.onNodeWithTag("driving_mode_play_pause").assertIsDisplayed()
-            composeRule.onNodeWithTag("driving_mode_sensitivity_BALANCED").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("driving_mode_exit_button").performClick()
-            composeRule.waitForIdle()
+            assertTrue(composeRule.onAllNodesWithTag("auto_speed_volume_button").fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithTag("driving_mode_button").fetchSemanticsNodes().isEmpty())
 
             composeRule.onNodeWithTag("account_profile_button").performClick()
             composeRule.waitForIdle()

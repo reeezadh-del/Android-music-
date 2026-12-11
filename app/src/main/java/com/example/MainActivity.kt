@@ -52,31 +52,22 @@ import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -124,7 +115,6 @@ import com.example.diagnostics.configureAppCheck
 import com.example.drive.DriveDbSnapshot
 import com.example.player.AppTab
 import com.example.player.AppThemeMode
-import com.example.player.AutoSpeedVolumeManager
 import com.example.player.FavoriteTracksRepository
 import com.example.player.OnlineSubSection
 import com.example.player.RepeatModeOption
@@ -135,22 +125,22 @@ import com.example.player.TrackSocialRepository
 import com.example.player.VoiceSearchHelper
 import com.example.ui.components.AccountDriveDialog
 import com.example.ui.components.AiVoiceSearchDialog
-import com.example.ui.components.AutoSpeedVolumeDialog
 import com.example.ui.components.AvaSearchField
 import com.example.ui.components.CrashReportDialog
 import com.example.ui.components.DiagnosticsHistoryDialog
-import com.example.ui.components.DrivingModeOverlay
 import com.example.ui.components.EditorialAlbumsCarousel
 import com.example.ui.components.EditorialHeroSpotlightBanner
 import com.example.ui.components.EditorialPageHeader
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.FullNowPlayingSheet
+import com.example.ui.components.LiquidGlassNavBar
 import com.example.ui.components.MiniPlayerBar
 import com.example.ui.components.TrackRowItem
 import com.example.ui.components.TrackSocialBottomSheet
 import com.example.ui.screens.AuthGateScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.OnlineMusicScreen
+import com.example.ui.screens.SearchScreen
 import com.example.ui.theme.AvaPlayerTheme
 import com.example.ui.viewmodel.MusicPlayerViewModel
 import com.google.firebase.Firebase
@@ -263,7 +253,6 @@ fun AvaAuthRoot(
                                 userAccountRepository = null,
                                 driveDbManager = application.driveDbManager,
                                 currentUserId = "guest",
-                                autoSpeedVolumeManager = application.autoSpeedVolumeManager,
                                 favoriteTracksRepository = null,
                                 trackSocialRepository = null,
                                 youTubeMusicRepository = application.youTubeMusicRepository,
@@ -795,7 +784,6 @@ fun AvaAuthRoot(
                                     userAccountRepository = UserAccountRepository(application),
                                     driveDbManager = application.driveDbManager,
                                     currentUserId = user.uid,
-                                    autoSpeedVolumeManager = application.autoSpeedVolumeManager,
                                     favoriteTracksRepository = FavoriteTracksRepository(application),
                                     trackSocialRepository = TrackSocialRepository(application),
                                     youTubeMusicRepository = application.youTubeMusicRepository,
@@ -968,47 +956,9 @@ fun SimpleMusicPlayerScreen(
     val favoritesUiState by viewModel.favoritesUiState.collectAsStateWithLifecycle()
     val favoritesSearchQuery by viewModel.favoritesSearchQuery.collectAsStateWithLifecycle()
     val aiVoiceState by viewModel.aiVoiceState.collectAsStateWithLifecycle()
-    val autoSpeedVolumeState by viewModel.autoSpeedVolumeState.collectAsStateWithLifecycle()
 
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var isAccountDialogOpen by rememberSaveable { mutableStateOf(false) }
-    var isAutoSpeedDialogOpen by rememberSaveable { mutableStateOf(false) }
-    var isDrivingModeOpen by rememberSaveable { mutableStateOf(false) }
-
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions(),
-        onResult = { results ->
-            viewModel.refreshAutoSpeedPermission()
-            val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-            if (granted) {
-                viewModel.setSpeedVolumeEnabled(true)
-                viewModel.syncSpeedVolumeBackgroundService()
-            }
-        }
-    )
-
-    LaunchedEffect(
-        playerState.isPlaying,
-        autoSpeedVolumeState.isActiveForDriving,
-        autoSpeedVolumeState.hasLocationPermission
-    ) {
-        if (playerState.isPlaying &&
-            autoSpeedVolumeState.isActiveForDriving &&
-            autoSpeedVolumeState.hasLocationPermission
-        ) {
-            viewModel.syncSpeedVolumeBackgroundService()
-        }
-    }
-
-    val requestAutoSpeedLocationPermission: () -> Unit = {
-        locationPermissionLauncher.launch(
-            arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-        )
-    }
 
     val audioPermission = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1146,78 +1096,25 @@ fun SimpleMusicPlayerScreen(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (activeTrack != null) {
-                        MiniPlayerBar(
-                            track = activeTrack,
-                            isPlaying = playerState.isPlaying,
-                            progress = progress,
-                            onExpand = { isNowPlayingOpen = true },
-                            onTogglePlayPause = viewModel::togglePlayPause,
-                            onSkipNext = viewModel::skipNext,
-                            onSkipPrevious = viewModel::skipPrevious,
-                            applyNavigationBarPadding = false
-                        )
-                    }
-                    HorizontalDivider(
-                        thickness = 0.8.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MiniPlayerBar(
+                        track = activeTrack,
+                        isPlaying = playerState.isPlaying,
+                        progress = progress,
+                        onExpand = { if (activeTrack != null) isNowPlayingOpen = true },
+                        onTogglePlayPause = viewModel::togglePlayPause,
+                        onSkipNext = viewModel::skipNext,
+                        onSkipPrevious = viewModel::skipPrevious,
+                        onPlayIdle = { viewModel.playAllLibrary(shuffle = false) },
+                        applyNavigationBarPadding = false
                     )
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        tonalElevation = 0.dp
-                    ) {
-                        val navItemColors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        NavigationBarItem(
-                            selected = activeTab == AppTab.LIBRARY,
-                            onClick = { viewModel.selectTab(AppTab.LIBRARY) },
-                            colors = navItemColors,
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.LibraryMusic,
-                                    contentDescription = stringResource(R.string.tab_library)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.tab_library)) },
-                            modifier = Modifier.testTag("nav_tab_library")
-                        )
-                        NavigationBarItem(
-                            selected = activeTab == AppTab.FAVORITES,
-                            onClick = { viewModel.selectTab(AppTab.FAVORITES) },
-                            colors = navItemColors,
-                            icon = {
-                                Icon(
-                                    imageVector = if (activeTab == AppTab.FAVORITES) {
-                                        Icons.Rounded.Favorite
-                                    } else {
-                                        Icons.Rounded.FavoriteBorder
-                                    },
-                                    contentDescription = stringResource(R.string.tab_favorites)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.tab_favorites)) },
-                            modifier = Modifier.testTag("nav_tab_favorites")
-                        )
-                        NavigationBarItem(
-                            selected = activeTab == AppTab.ONLINE,
-                            onClick = { viewModel.selectTab(AppTab.ONLINE) },
-                            colors = navItemColors,
-                            icon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Public,
-                                    contentDescription = stringResource(R.string.tab_online)
-                                )
-                            },
-                            label = { Text(stringResource(R.string.tab_online)) },
-                            modifier = Modifier.testTag("nav_tab_online")
-                        )
-                    }
+                    LiquidGlassNavBar(
+                        activeTab = activeTab,
+                        onSelectTab = viewModel::selectTab
+                    )
                 }
             }
         ) { innerPadding ->
@@ -1244,51 +1141,49 @@ fun SimpleMusicPlayerScreen(
                                 EditorialPageHeader(
                                     title = stringResource(R.string.editorial_music_heading),
                                     subtitle = "${allTracks.size} آهنگ",
-                                    modifier = Modifier.padding(top = 10.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.outlineVariant,
-                                                CircleShape
-                                            )
-                                    ) {
+                                    modifier = Modifier.padding(top = 10.dp),
+                                    leadingAction = {
                                         IconButton(
                                             onClick = { viewModel.toggleDayNightTheme(useDarkTheme) },
                                             modifier = Modifier
-                                                .fillMaxSize()
+                                                .size(48.dp)
                                                 .testTag("theme_toggle_button")
                                         ) {
-                                            Icon(
-                                                imageVector = if (useDarkTheme) {
-                                                    Icons.Rounded.LightMode
-                                                } else {
-                                                    Icons.Rounded.DarkMode
-                                                },
-                                                contentDescription = stringResource(
-                                                    if (useDarkTheme) {
-                                                        R.string.theme_toggle_to_light
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (useDarkTheme) {
+                                                        Icons.Rounded.LightMode
                                                     } else {
-                                                        R.string.theme_toggle_to_dark
-                                                    }
-                                                ),
-                                                tint = MaterialTheme.colorScheme.onBackground,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                                        Icons.Rounded.DarkMode
+                                                    },
+                                                    contentDescription = stringResource(
+                                                        if (useDarkTheme) {
+                                                            R.string.theme_toggle_to_light
+                                                        } else {
+                                                            R.string.theme_toggle_to_dark
+                                                        }
+                                                    ),
+                                                    tint = MaterialTheme.colorScheme.onBackground,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
                                         }
                                     }
+                                ) {
 
                                     Surface(
                                         onClick = { isAccountDialogOpen = true },
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
-                                            .height(44.dp)
+                                            .height(40.dp)
                                             .testTag("account_profile_button")
                                     ) {
                                         Row(
@@ -1308,14 +1203,15 @@ fun SimpleMusicPlayerScreen(
                                             Text(
                                                 text = userAccount.username,
                                                 style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onBackground
                                             )
                                             if (!isGuestMode) {
                                                 if (isSyncingDrive) {
                                                     CircularProgressIndicator(
                                                         modifier = Modifier.size(13.dp),
                                                         strokeWidth = 2.dp,
-                                                        color = MaterialTheme.colorScheme.onPrimary
+                                                        color = MaterialTheme.colorScheme.primary
                                                     )
                                                 } else {
                                                     Icon(
@@ -1383,112 +1279,62 @@ fun SimpleMusicPlayerScreen(
                                                 modifier = Modifier.testTag("filter_${filter.name}")
                                             )
                                         }
-
-                                        FilterChip(
-                                            selected = isDrivingModeOpen,
-                                            onClick = {
-                                                viewModel.syncSpeedVolumeBackgroundService()
-                                                isDrivingModeOpen = true
-                                            },
-                                            label = { Text(stringResource(R.string.driving_mode_button)) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Speed,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            },
-                                            shape = RoundedCornerShape(50),
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                selectedLeadingIconColor = MaterialTheme.colorScheme.tertiary
-                                            ),
-                                            modifier = Modifier.testTag("driving_mode_button")
-                                        )
-
-                                        FilterChip(
-                                            selected = autoSpeedVolumeState.isActiveForDriving &&
-                                                autoSpeedVolumeState.hasLocationPermission,
-                                            onClick = {
-                                                viewModel.refreshAutoSpeedPermission()
-                                                isAutoSpeedDialogOpen = true
-                                            },
-                                            label = { Text(stringResource(R.string.auto_speed_volume_chip)) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.DirectionsCar,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            },
-                                            shape = RoundedCornerShape(50),
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                selectedLeadingIconColor = MaterialTheme.colorScheme.tertiary
-                                            ),
-                                            modifier = Modifier.testTag("auto_speed_volume_button")
-                                        )
                                     }
 
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    IconButton(
+                                        onClick = triggerScan,
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.outlineVariant,
-                                                CircleShape
-                                            )
+                                            .testTag("scan_music_button")
                                     ) {
-                                        IconButton(
-                                            onClick = triggerScan,
+                                        Box(
                                             modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("scan_music_button")
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                            contentAlignment = Alignment.Center
                                         ) {
                                             if (isScanning) {
                                                 CircularProgressIndicator(
                                                     modifier = Modifier.size(18.dp),
-                                                    strokeWidth = 2.dp
+                                                    strokeWidth = 2.dp,
+                                                    color = MaterialTheme.colorScheme.primary
                                                 )
                                             } else {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Refresh,
                                                     contentDescription = stringResource(R.string.action_scan_music),
-                                                    tint = MaterialTheme.colorScheme.onBackground,
-                                                    modifier = Modifier.size(20.dp)
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(19.dp)
                                                 )
                                             }
                                         }
                                     }
 
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(48.dp)
+                                    IconButton(
+                                        onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("add_audio_button")
                                     ) {
-                                        IconButton(
-                                            onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                                        Box(
                                             modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("add_audio_button")
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary),
+                                            contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Add,
                                                 contentDescription = stringResource(R.string.action_add_files),
+                                                tint = Color.White,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
                                 }
 
-                                // Song List or Empty State
+                                // Song List or Minimalist iOS 26 Centered Empty State
                                 if (tracks.isEmpty()) {
                                     Box(
                                         modifier = Modifier
@@ -1496,92 +1342,64 @@ fun SimpleMusicPlayerScreen(
                                             .fillMaxWidth(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(24.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(vertical = 12.dp)
-                                                .border(
-                                                    1.dp,
-                                                    MaterialTheme.colorScheme.outlineVariant,
-                                                    RoundedCornerShape(24.dp)
-                                                )
+                                                .padding(horizontal = 24.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Column(
-                                                modifier = Modifier.padding(24.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(64.dp)
-                                                        .clip(RoundedCornerShape(20.dp))
-                                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = when (activeFilter) {
-                                                            TrackFilter.FAVORITES -> Icons.Rounded.Favorite
-                                                            TrackFilter.DOWNLOADED -> Icons.Rounded.DownloadDone
-                                                            TrackFilter.ALL -> Icons.Rounded.MusicNote
-                                                        },
-                                                        contentDescription = null,
-                                                        tint = when (activeFilter) {
-                                                            TrackFilter.FAVORITES -> MaterialTheme.colorScheme.secondary
-                                                            TrackFilter.DOWNLOADED -> MaterialTheme.colorScheme.tertiary
-                                                            TrackFilter.ALL -> MaterialTheme.colorScheme.primary
-                                                        },
-                                                        modifier = Modifier.size(32.dp)
-                                                    )
-                                                }
-                                                Text(
-                                                    text = when (activeFilter) {
-                                                        TrackFilter.FAVORITES -> stringResource(R.string.empty_favorites_title)
-                                                        TrackFilter.DOWNLOADED -> stringResource(R.string.empty_downloaded_title)
-                                                        TrackFilter.ALL -> stringResource(R.string.empty_title)
-                                                    },
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    textAlign = TextAlign.Center
-                                                )
-                                                Text(
-                                                    text = when (activeFilter) {
-                                                        TrackFilter.FAVORITES -> stringResource(R.string.empty_favorites_subtitle)
-                                                        TrackFilter.DOWNLOADED -> stringResource(R.string.empty_downloaded_subtitle)
-                                                        TrackFilter.ALL -> stringResource(R.string.empty_subtitle)
-                                                    },
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    textAlign = TextAlign.Center
-                                                )
+                                            Text(
+                                                text = when (activeFilter) {
+                                                    TrackFilter.FAVORITES -> stringResource(R.string.empty_favorites_title)
+                                                    TrackFilter.DOWNLOADED -> stringResource(R.string.empty_downloaded_title)
+                                                    TrackFilter.ALL -> stringResource(R.string.empty_title)
+                                                },
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Text(
+                                                text = when (activeFilter) {
+                                                    TrackFilter.FAVORITES -> stringResource(R.string.empty_favorites_subtitle)
+                                                    TrackFilter.DOWNLOADED -> stringResource(R.string.empty_downloaded_subtitle)
+                                                    TrackFilter.ALL -> stringResource(R.string.empty_subtitle)
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center
+                                            )
 
-                                                if (activeFilter == TrackFilter.ALL) {
-                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                    Button(
-                                                        onClick = triggerScan,
-                                                        shape = RoundedCornerShape(16.dp),
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(48.dp)
-                                                            .testTag("empty_scan_button")
-                                                    ) {
-                                                        Icon(Icons.Rounded.Refresh, contentDescription = null)
-                                                        Spacer(modifier = Modifier.width(8.dp))
-                                                        Text(stringResource(R.string.action_scan_music))
-                                                    }
-                                                    OutlinedButton(
-                                                        onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
-                                                        shape = RoundedCornerShape(16.dp),
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(48.dp)
-                                                            .testTag("empty_pick_file_button")
-                                                    ) {
-                                                        Icon(Icons.Rounded.Add, contentDescription = null)
-                                                        Spacer(modifier = Modifier.width(8.dp))
-                                                        Text(stringResource(R.string.action_add_files))
-                                                    }
+                                            if (activeFilter == TrackFilter.ALL) {
+                                                Spacer(modifier = Modifier.height(10.dp))
+                                                Button(
+                                                    onClick = triggerScan,
+                                                    shape = RoundedCornerShape(50),
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = MaterialTheme.colorScheme.tertiary,
+                                                        contentColor = Color.White
+                                                    ),
+                                                    modifier = Modifier
+                                                        .widthIn(min = 210.dp, max = 260.dp)
+                                                        .height(48.dp)
+                                                        .testTag("empty_scan_button")
+                                                ) {
+                                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text(stringResource(R.string.action_scan_music))
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                                                    shape = RoundedCornerShape(50),
+                                                    modifier = Modifier
+                                                        .widthIn(min = 210.dp, max = 260.dp)
+                                                        .height(48.dp)
+                                                        .testTag("empty_pick_file_button")
+                                                ) {
+                                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text(stringResource(R.string.action_add_files))
                                                 }
                                             }
                                         }
@@ -1602,35 +1420,78 @@ fun SimpleMusicPlayerScreen(
                                             )
                                         }
 
-                                        item(key = "library_new_albums_header") {
-                                            EditorialSectionHeader(
-                                                title = stringResource(R.string.editorial_new_albums_heading),
-                                                trailingContent = {
-                                                    TextButton(
-                                                        onClick = { viewModel.playAllLibrary(shuffle = false) },
-                                                        modifier = Modifier.testTag("library_play_all_button")
+                                        item(key = "library_apple_actions") {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 2.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Surface(
+                                                    onClick = { viewModel.playAllLibrary(shuffle = false) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    contentColor = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(48.dp)
+                                                        .testTag("library_play_all_button")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        horizontalArrangement = Arrangement.Center,
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Icon(
                                                             imageVector = Icons.Rounded.PlayArrow,
                                                             contentDescription = null,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(20.dp)
                                                         )
-                                                        Spacer(modifier = Modifier.width(3.dp))
-                                                        Text(stringResource(R.string.library_play_all))
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text(
+                                                            text = stringResource(R.string.library_play_all),
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
                                                     }
-                                                    TextButton(
-                                                        onClick = { viewModel.playAllLibrary(shuffle = true) },
-                                                        modifier = Modifier.testTag("library_shuffle_play_button")
+                                                }
+
+                                                Surface(
+                                                    onClick = { viewModel.playAllLibrary(shuffle = true) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    contentColor = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(48.dp)
+                                                        .testTag("library_shuffle_play_button")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        horizontalArrangement = Arrangement.Center,
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Icon(
                                                             imageVector = Icons.Rounded.Shuffle,
                                                             contentDescription = null,
-                                                            modifier = Modifier.size(15.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
-                                                        Spacer(modifier = Modifier.width(3.dp))
-                                                        Text(stringResource(R.string.library_shuffle_play))
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text(
+                                                            text = stringResource(R.string.library_shuffle_play),
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
                                                     }
                                                 }
+                                            }
+                                        }
+
+                                        item(key = "library_new_albums_header") {
+                                            EditorialSectionHeader(
+                                                title = stringResource(R.string.editorial_new_albums_heading),
+                                                actionLabel = "${tracks.size} قطعه",
+                                                onActionClick = { viewModel.playAllLibrary(shuffle = false) }
                                             )
                                         }
 
@@ -1744,6 +1605,40 @@ fun SimpleMusicPlayerScreen(
                                 onDownloadTrack = viewModel::downloadTrack
                             )
                         }
+
+                        AppTab.SEARCH -> {
+                            SearchScreen(
+                                query = searchQuery,
+                                localTracks = allTracks,
+                                onlineTracks = trendingTracks + discoverTracks,
+                                youtubeTracks = youtubeTracks,
+                                currentTrackId = activeTrack?.id,
+                                isPlaying = playerState.isPlaying,
+                                useDarkTheme = useDarkTheme,
+                                onToggleTheme = { viewModel.toggleDayNightTheme(useDarkTheme) },
+                                onQueryChange = viewModel::setSearchQuery,
+                                onSearchOnline = { q ->
+                                    viewModel.setYoutubeSearchQuery(q)
+                                    viewModel.selectOnlineSubSection(OnlineSubSection.YOUTUBE_MUSIC)
+                                    viewModel.selectTab(AppTab.ONLINE)
+                                    viewModel.loadYoutubeTracks(forceRefresh = true)
+                                },
+                                onVoiceSearchClick = { launchVoiceSearch(AppTab.SEARCH) },
+                                onPlayTrack = { track ->
+                                    if (track.youtubeVideoId.isNotBlank() ||
+                                        track.id.startsWith("ytm_") ||
+                                        track.mediaUri.contains("music.youtube.com/watch")
+                                    ) {
+                                        viewModel.playYoutubeTrack(track)
+                                    } else if (track.isOnline) {
+                                        viewModel.playTrendingTrack(track)
+                                    } else {
+                                        viewModel.playTrack(track)
+                                    }
+                                },
+                                onToggleFavorite = viewModel::toggleFavorite
+                            )
+                        }
                     }
                 }
             }
@@ -1803,30 +1698,6 @@ fun SimpleMusicPlayerScreen(
             )
         }
 
-        if (isAutoSpeedDialogOpen) {
-            AutoSpeedVolumeDialog(
-                state = autoSpeedVolumeState,
-                onToggleEnabled = { enabled ->
-                    viewModel.setSpeedVolumeEnabled(enabled)
-                    if (enabled && !AutoSpeedVolumeManager.hasLocationPermission(context)) {
-                        requestAutoSpeedLocationPermission()
-                    } else if (enabled) {
-                        viewModel.syncSpeedVolumeBackgroundService()
-                    }
-                },
-                onToggleOnlyAndroidAuto = { onlyAndroidAuto ->
-                    viewModel.setOnlyWhenAndroidAutoConnected(onlyAndroidAuto)
-                },
-                onSelectSensitivity = viewModel::setSpeedVolumeSensitivity,
-                onRequestLocationPermission = requestAutoSpeedLocationPermission,
-                onDismiss = { isAutoSpeedDialogOpen = false },
-                onOpenDrivingMode = {
-                    viewModel.syncSpeedVolumeBackgroundService()
-                    isDrivingModeOpen = true
-                }
-            )
-        }
-
         AnimatedVisibility(
             visible = isNowPlayingOpen && activeTrack != null,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
@@ -1848,16 +1719,6 @@ fun SimpleMusicPlayerScreen(
                     onToggleShuffle = viewModel::toggleShuffle,
                     onCycleRepeat = viewModel::cycleRepeatMode,
                     onToggleFavorite = { viewModel.toggleFavorite(activeTrack) },
-                    isAutoSpeedActive = autoSpeedVolumeState.isActiveForDriving &&
-                        autoSpeedVolumeState.hasLocationPermission,
-                    onOpenAutoSpeedVolume = {
-                        viewModel.refreshAutoSpeedPermission()
-                        isAutoSpeedDialogOpen = true
-                    },
-                    onOpenDrivingMode = {
-                        viewModel.syncSpeedVolumeBackgroundService()
-                        isDrivingModeOpen = true
-                    },
                     socialSummary = trackSocialSummaries[activeTrack.id] ?: TrackReactionSummary(),
                     onToggleReaction = { reaction ->
                         viewModel.toggleTrackReaction(activeTrack, reaction)
@@ -1869,37 +1730,6 @@ fun SimpleMusicPlayerScreen(
                     onDownloadClick = { viewModel.downloadTrack(activeTrack) }
                 )
             }
-        }
-
-        AnimatedVisibility(
-            visible = isDrivingModeOpen,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
-        ) {
-            DrivingModeOverlay(
-                speedState = autoSpeedVolumeState,
-                currentTrack = activeTrack,
-                isPlaying = playerState.isPlaying,
-                progress = progress,
-                onTogglePlayPause = viewModel::togglePlayPause,
-                onSkipNext = viewModel::skipNext,
-                onSkipPrevious = viewModel::skipPrevious,
-                onToggleSpeedAuto = { enabled ->
-                    viewModel.setSpeedVolumeEnabled(enabled)
-                    if (enabled && !AutoSpeedVolumeManager.hasLocationPermission(context)) {
-                        requestAutoSpeedLocationPermission()
-                    } else if (enabled) {
-                        viewModel.syncSpeedVolumeBackgroundService()
-                    }
-                },
-                onSelectSensitivity = viewModel::setSpeedVolumeSensitivity,
-                onRequestLocationPermission = requestAutoSpeedLocationPermission,
-                onOpenSettings = {
-                    viewModel.refreshAutoSpeedPermission()
-                    isAutoSpeedDialogOpen = true
-                },
-                onClose = { isDrivingModeOpen = false }
-            )
         }
 
         val socialTrack = activeSocialTrack

@@ -1,12 +1,9 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,7 +21,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,16 +46,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -74,30 +67,28 @@ import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.player.MusicTrack
-import kotlin.math.PI
-import kotlin.math.sin
 
 @Composable
 fun EditorialDashDotIndicator(
     modifier: Modifier = Modifier,
     dashColor: Color = MaterialTheme.colorScheme.primary,
-    dotColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    dotColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .width(18.dp)
-                .height(3.5.dp)
+                .width(24.dp)
+                .height(3.dp)
                 .clip(RoundedCornerShape(50))
                 .background(dashColor)
         )
         Box(
             modifier = Modifier
-                .size(4.dp)
+                .size(3.5.dp)
                 .clip(CircleShape)
                 .background(dotColor)
         )
@@ -111,45 +102,53 @@ fun EditorialPageHeader(
     subtitle: String? = null,
     onSearchClick: (() -> Unit)? = null,
     searchTestTag: String? = null,
+    leadingAction: (@Composable RowScope.() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        if (leadingAction != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                content = leadingAction
+            )
+        }
+
         Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 6.dp),
+            horizontalAlignment = if (leadingAction != null) Alignment.CenterHorizontally else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                EditorialDashDotIndicator()
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             actions()
             if (onSearchClick != null) {
@@ -167,15 +166,15 @@ fun EditorialPageHeader(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = stringResource(R.string.editorial_search_toggle),
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -196,14 +195,20 @@ fun EditorialHeroSpotlightBanner(
     fallbackTitle: String = stringResource(R.string.music_player_title),
     fallbackSubtitle: String = stringResource(R.string.empty_subtitle)
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .height(164.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.14f),
+                spotColor = Color.Black.copy(alpha = 0.18f)
+            )
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), shape)
+            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape)
             .clickable(onClick = onClick)
     ) {
         val artwork = featuredTrack?.artworkUri.orEmpty()
@@ -239,16 +244,15 @@ fun EditorialHeroSpotlightBanner(
             )
         }
 
-        // Clean editorial scrim for crisp readability in both Day and Night modes
+        // Apple Music frosted bottom vignette for crisp legibility
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.14f),
-                            Color.Black.copy(alpha = 0.64f)
-                        )
+                        0f to Color.Black.copy(alpha = 0.08f),
+                        0.45f to Color.Black.copy(alpha = 0.25f),
+                        1f to Color.Black.copy(alpha = 0.78f)
                     )
                 )
         )
@@ -261,7 +265,7 @@ fun EditorialHeroSpotlightBanner(
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.45f)
+                color = Color.White.copy(alpha = 0.20f)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -272,7 +276,7 @@ fun EditorialHeroSpotlightBanner(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondary)
+                            .background(MaterialTheme.colorScheme.primary)
                     )
                     Text(
                         text = eyebrowText,
@@ -303,7 +307,7 @@ fun EditorialHeroSpotlightBanner(
                     Text(
                         text = featuredTrack?.artist ?: fallbackSubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = Color.White.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -313,22 +317,22 @@ fun EditorialHeroSpotlightBanner(
 
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
-                        .background(Color.White),
+                        .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isCurrent && isPlaying) {
                         AnimatedEqualizerBars(
-                            barColor = MaterialTheme.colorScheme.secondary,
-                            maxHeight = 14.dp
+                            barColor = Color.White,
+                            maxHeight = 15.dp
                         )
                     } else {
                         Icon(
                             imageVector = if (isCurrent && isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(R.string.cd_play),
-                            tint = Color(0xFF18191F),
-                            modifier = Modifier.size(22.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(23.dp)
                         )
                     }
                 }
@@ -347,7 +351,9 @@ fun EditorialSectionHeader(
     trailingContent: (@Composable RowScope.() -> Unit)? = null
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -370,7 +376,7 @@ fun EditorialSectionHeader(
             Row(
                 modifier = Modifier
                     .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onActionClick)
                     .padding(horizontal = 6.dp)
                     .then(
@@ -386,14 +392,14 @@ fun EditorialSectionHeader(
                 Text(
                     text = actionLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
@@ -413,38 +419,38 @@ fun EditorialAlbumsCarousel(
         contentPadding = PaddingValues(horizontal = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(tracks.take(10), key = { "album_tile_${it.id}" }) { track ->
+        items(tracks.take(12), key = { "album_tile_${it.id}" }) { track ->
             val isCurrent = currentTrackId == track.id
             Column(
                 modifier = Modifier
-                    .width(108.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .width(126.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable { onTrackClick(track) },
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     AlbumCoverImage(
                         artworkUri = track.artworkUri,
                         contentDescription = track.title,
                         modifier = Modifier
-                            .size(108.dp)
+                            .size(126.dp)
                             .border(
-                                width = if (isCurrent) 1.5.dp else 0.8.dp,
+                                width = if (isCurrent) 1.5.dp else 0.5.dp,
                                 color = if (isCurrent) {
-                                    MaterialTheme.colorScheme.secondary
+                                    MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                                 },
-                                shape = RoundedCornerShape(18.dp)
+                                shape = RoundedCornerShape(12.dp)
                             ),
-                        shape = RoundedCornerShape(18.dp)
+                        shape = RoundedCornerShape(12.dp)
                     )
                     if (isCurrent && isPlaying) {
                         Box(
                             modifier = Modifier
-                                .size(108.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Color.Black.copy(alpha = 0.42f)),
+                                .size(126.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.36f)),
                             contentAlignment = Alignment.Center
                         ) {
                             AnimatedEqualizerBars(
@@ -457,9 +463,9 @@ fun EditorialAlbumsCarousel(
                 Text(
                     text = track.title,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = if (isCurrent) {
-                        MaterialTheme.colorScheme.secondary
+                        MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onBackground
                     },
@@ -485,97 +491,48 @@ fun EditorialVinylArtworkShowcase(
     isPlaying: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val effectiveAngle = if (isPlaying) {
-        val rotationTransition = rememberInfiniteTransition(label = "vinyl_spin")
-        val spinAngle by rotationTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 12_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "vinyl_rotation"
-        )
-        spinAngle
-    } else {
-        0f
-    }
+    // Authentic Apple Music zoom spring: slightly recessed when paused, full bloom when playing
+    val artworkScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1.0f else 0.88f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "apple_artwork_scale"
+    )
+    val shadowElevation by animateDpAsState(
+        targetValue = if (isPlaying) 24.dp else 8.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "apple_artwork_shadow"
+    )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(252.dp)
-            .clipToBounds(),
+            .height(276.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Subtle peeking next cover card on the far trailing edge
-        Box(
-            modifier = Modifier
-                .offset(x = 186.dp)
-                .size(width = 76.dp, height = 200.dp)
-                .alpha(0.32f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        )
-
-        // Peeking vinyl disc behind the album cover
-        Box(
-            modifier = Modifier
-                .offset(x = 34.dp)
-                .size(214.dp)
-                .graphicsLayer { rotationZ = effectiveAngle }
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val radius = size.minDimension / 2f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF282A34),
-                            Color(0xFF101116),
-                            Color(0xFF1E2029),
-                            Color(0xFF0A0B0F)
-                        )
-                    ),
-                    radius = radius
-                )
-                // Fine concentric vinyl grooves
-                for (factor in listOf(0.88f, 0.78f, 0.68f, 0.56f)) {
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.08f),
-                        radius = radius * factor,
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
-                // Center spindle ring
-                drawCircle(
-                    color = Color(0xFF3A3D4B),
-                    radius = radius * 0.24f
-                )
-                drawCircle(
-                    color = Color(0xFF0C0D12),
-                    radius = radius * 0.07f
-                )
-            }
-        }
-
-        // Main Square Editorial Album Cover
         AlbumCoverImage(
             artworkUri = artworkUri,
             contentDescription = title,
             modifier = Modifier
-                .size(228.dp)
+                .size(264.dp)
+                .graphicsLayer {
+                    scaleX = artworkScale
+                    scaleY = artworkScale
+                }
                 .shadow(
-                    elevation = 10.dp,
-                    shape = RoundedCornerShape(22.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.18f),
-                    spotColor = Color.Black.copy(alpha = 0.22f)
+                    elevation = shadowElevation,
+                    shape = RoundedCornerShape(18.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.30f),
+                    spotColor = Color.Black.copy(alpha = 0.36f)
                 )
                 .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(22.dp)
+                    width = 0.6.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(18.dp)
                 ),
-            shape = RoundedCornerShape(22.dp)
+            shape = RoundedCornerShape(18.dp)
         )
     }
 }
@@ -591,28 +548,19 @@ fun EditorialWavySeekBar(
     activeColor: Color = MaterialTheme.colorScheme.primary,
     inactiveColor: Color = MaterialTheme.colorScheme.outlineVariant
 ) {
-    val effectivePhase = if (isPlaying) {
-        val waveTransition = rememberInfiniteTransition(label = "wave_seek")
-        val wavePhase by waveTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "wave_phase"
-        )
-        wavePhase
-    } else {
-        0.6f
-    }
+    // Apple Music elastic capsule progress bar: expands gracefully while scrubbing
+    val barHeightDp by animateDpAsState(
+        targetValue = if (isDragging) 9.dp else 5.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "ios_scrubber_height"
+    )
     var latestDragFraction by remember { mutableFloatStateOf(fraction) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Canvas(
             modifier = modifier
                 .fillMaxWidth()
-                .height(36.dp)
+                .height(34.dp)
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         val next = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -644,61 +592,39 @@ fun EditorialWavySeekBar(
                 }
         ) {
             val clamped = fraction.coerceIn(0f, 1f)
-            val centerY = size.height / 2f
-            val horizontalPad = 8.dp.toPx()
+            val horizontalPad = 4.dp.toPx()
             val trackWidth = (size.width - horizontalPad * 2f).coerceAtLeast(1f)
-            val thumbX = horizontalPad + trackWidth * clamped
-            val endX = horizontalPad + trackWidth
+            val trackHeight = barHeightDp.toPx()
+            val topY = (size.height - trackHeight) / 2f
+            val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
 
-            // Unplayed subtle horizontal track line
-            drawLine(
-                color = inactiveColor,
-                start = Offset(thumbX, centerY),
-                end = Offset(endX, centerY),
-                strokeWidth = 1.6.dp.toPx(),
-                cap = StrokeCap.Round
+            // Background Capsule Track
+            drawRoundRect(
+                color = inactiveColor.copy(alpha = 0.55f),
+                topLeft = Offset(horizontalPad, topY),
+                size = Size(trackWidth, trackHeight),
+                cornerRadius = corner
             )
 
-            // Active sinusoidal wavy progress path
-            val activeWidth = (thumbX - horizontalPad).coerceAtLeast(0f)
-            val waveAmplitude = 5.5.dp.toPx()
-            val waveFrequency = 2.6f * (2f * PI.toFloat()) / trackWidth.coerceAtLeast(1f)
-            val wavePath = Path()
-            if (activeWidth > 1f) {
-                val steps = 64
-                for (i in 0..steps) {
-                    val t = i / steps.toFloat()
-                    val x = horizontalPad + activeWidth * t
-                    // Taper wave smoothly to 0 right at the thumb for clean connection
-                    val envelope = sin(t * PI.toFloat()).coerceAtLeast(0f)
-                    val y = centerY + sin((x - horizontalPad) * waveFrequency + effectivePhase) *
-                        waveAmplitude * (0.35f + 0.65f * envelope) * (1f - t * 0.25f)
-                    if (i == 0) {
-                        wavePath.moveTo(x, y)
-                    } else {
-                        wavePath.lineTo(x, y)
-                    }
-                }
-                drawPath(
-                    path = wavePath,
+            // Active Capsule Fill
+            val activeWidth = (trackWidth * clamped).coerceAtLeast(0f)
+            if (activeWidth > 0f) {
+                drawRoundRect(
                     color = activeColor,
-                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                    topLeft = Offset(horizontalPad, topY),
+                    size = Size(activeWidth, trackHeight),
+                    cornerRadius = corner
                 )
             }
 
-            // Crisp Thumb Knob
             if (isDragging) {
+                val thumbX = horizontalPad + activeWidth
                 drawCircle(
-                    color = activeColor.copy(alpha = 0.22f),
-                    radius = 12.dp.toPx(),
-                    center = Offset(thumbX, centerY)
+                    color = activeColor.copy(alpha = 0.25f),
+                    radius = 11.dp.toPx(),
+                    center = Offset(thumbX, size.height / 2f)
                 )
             }
-            drawCircle(
-                color = activeColor,
-                radius = if (isDragging) 6.dp.toPx() else 4.5.dp.toPx(),
-                center = Offset(thumbX, centerY)
-            )
         }
     }
 }
