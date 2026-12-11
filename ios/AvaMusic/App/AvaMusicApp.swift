@@ -2,15 +2,27 @@ import SwiftUI
 
 @main
 struct AvaMusicApp: App {
-    @State private var store = MusicPlayerStore()
+    @State private var store: MusicPlayerStore?
 
     var body: some Scene {
         WindowGroup {
-            RootContentView(store: store)
-                .environment(\.layoutDirection, .rightToLeft)
-                .preferredColorScheme(
-                    store.themeMode == .dark ? .dark : (store.themeMode == .light ? .light : nil)
-                )
+            Group {
+                if let store {
+                    RootContentView(store: store)
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .preferredColorScheme(
+                            store.themeMode == .dark ? .dark : (store.themeMode == .light ? .light : nil)
+                        )
+                } else {
+                    Color.black
+                        .ignoresSafeArea()
+                        .task {
+                            if store == nil {
+                                store = MusicPlayerStore()
+                            }
+                        }
+                }
+            }
         }
     }
 }

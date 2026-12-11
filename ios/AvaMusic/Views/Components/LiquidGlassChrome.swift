@@ -41,21 +41,6 @@ struct CenteredPageHeader<Leading: View, Trailing: View>: View {
     }
 }
 
-extension CenteredPageHeader where Trailing == AnyView {
-    init(
-        title: String,
-        subtitle: String? = nil,
-        @ViewBuilder leading: @escaping () -> Leading
-    ) {
-        self.init(
-            title: title,
-            subtitle: subtitle,
-            leading: leading,
-            trailing: { AnyView(Color.clear.frame(width: 38, height: 38)) }
-        )
-    }
-}
-
 struct AlbumArtworkView: View {
     let uri: String
     let size: CGFloat

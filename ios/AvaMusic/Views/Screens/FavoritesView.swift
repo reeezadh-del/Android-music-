@@ -27,6 +27,9 @@ struct FavoritesView: View {
                             .frame(width: 38, height: 38)
                             .background(Circle().fill(LiquidGlassPalette.elevatedCard(for: colorScheme)))
                     }
+                },
+                trailing: {
+                    Color.clear.frame(width: 38, height: 38)
                 }
             )
 

@@ -28,6 +28,7 @@ jobs:
       - name: Build Unsigned iOS Release
         working-directory: ios
         run: |
+          set -o pipefail
           xcodebuild \
             -project AvaMusic.xcodeproj \
             -scheme AvaMusic \
@@ -38,7 +39,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            clean build
+            clean build 2>&1 | tee build.log || {
+              echo "=== XCODEBUILD ERRORS ==="
+              grep -nE "error:|fatal error:" build.log || tail -n 80 build.log
+              exit 1
+            }
 
       - name: Package Unsigned IPA (for Sideloadly / AltStore / TrollStore)
         working-directory: ios
