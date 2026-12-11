@@ -81,11 +81,9 @@ struct LiquidGlassMiniPlayer: View {
     let track: MusicTrack?
     let isPlaying: Bool
     let progress: Double
-    let onTapBar: () -> UnitAction
+    let onTapBar: () -> Void
     let onPlayPause: () -> Void
     let onNext: () -> Void
-
-    typealias UnitAction = () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
