@@ -171,8 +171,16 @@ class TrackDownloadManager(
                 exportToDeviceMusicFolder(finalFile, track, extension)
 
                 val localUri = Uri.fromFile(finalFile).toString()
+                val resolvedArtwork = track.artworkUri.ifBlank {
+                    MusicLibraryRepository.extractAndCacheEmbeddedArtwork(
+                        context = context,
+                        mediaUri = Uri.fromFile(finalFile),
+                        trackId = track.id
+                    )
+                }
                 val offlineTrack = track.copy(
                     mediaUri = localUri,
+                    artworkUri = resolvedArtwork,
                     isOnline = false,
                     isDownloaded = true,
                     sourceLabel = "دانلود شده"

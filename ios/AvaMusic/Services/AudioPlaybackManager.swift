@@ -13,10 +13,14 @@ public final class AudioPlaybackManager {
     public var shuffleEnabled: Bool = false
     public var repeatMode: RepeatModeOption = .off
 
+    public var onStateChange: ((MusicTrack, Int64) -> Void)?
+    public var onResumeNeeded: ((MusicTrack, Int64) -> Void)?
+
     private var queue: [MusicTrack] = []
     private var currentIndex: Int = 0
     private var player: AVPlayer?
     private var timeObserver: Any?
+    private var lastSavedPosMs: Int64 = -1
     nonisolated(unsafe) private var endObserver: NSObjectProtocol?
 
     public init() {
@@ -30,18 +34,37 @@ public final class AudioPlaybackManager {
         }
     }
 
-    public func play(track: MusicTrack, queue: [MusicTrack]) {
+    public func restoreLastTrack(_ track: MusicTrack, positionMs: Int64) {
+        guard currentTrack == nil else { return }
+        self.currentTrack = track
+        self.positionMs = max(0, positionMs)
+        self.durationMs = max(0, track.durationMs)
+        self.isPlaying = false
+        self.queue = [track]
+        self.currentIndex = 0
+    }
+
+    public func play(track: MusicTrack, queue: [MusicTrack], startPositionMs: Int64 = 0) {
         let effectiveQueue = queue.isEmpty ? [track] : queue
         self.queue = effectiveQueue
         self.currentIndex = effectiveQueue.firstIndex(where: { $0.id == track.id }) ?? 0
-        loadAndPlay(track: track)
+        loadAndPlay(track: track, startPositionMs: startPositionMs)
     }
 
     public func togglePlayPause() {
-        guard let player else { return }
+        guard let player else {
+            if let currentTrack {
+                onResumeNeeded?(currentTrack, positionMs)
+            }
+            return
+        }
         if isPlaying {
             player.pause()
             isPlaying = false
+            if let currentTrack {
+                lastSavedPosMs = positionMs
+                onStateChange?(currentTrack, positionMs)
+            }
         } else {
             player.play()
             isPlaying = true
@@ -97,9 +120,14 @@ public final class AudioPlaybackManager {
     }
 
     public func seek(toMs targetMs: Int64) {
-        let cmTime = CMTime(seconds: Double(max(0, targetMs)) / 1000.0, preferredTimescale: 600)
+        let safeMs = max(0, targetMs)
+        let cmTime = CMTime(seconds: Double(safeMs) / 1000.0, preferredTimescale: 600)
         player?.seek(to: cmTime)
-        positionMs = max(0, targetMs)
+        positionMs = safeMs
+        if let currentTrack {
+            lastSavedPosMs = safeMs
+            onStateChange?(currentTrack, safeMs)
+        }
         updateNowPlayingInfo()
     }
 
@@ -111,18 +139,26 @@ public final class AudioPlaybackManager {
         }
     }
 
-    private func loadAndPlay(track: MusicTrack) {
+    private func loadAndPlay(track: MusicTrack, startPositionMs: Int64 = 0) {
         cleanupObservers()
         guard let url = URL(string: track.mediaUri) ?? (track.mediaUri.hasPrefix("/") ? URL(fileURLWithPath: track.mediaUri) : nil) else {
             return
         }
 
+        let safeStartMs = max(0, startPositionMs)
         let item = AVPlayerItem(url: url)
         let avPlayer = AVPlayer(playerItem: item)
         self.player = avPlayer
         self.currentTrack = track
-        self.positionMs = 0
+        self.positionMs = safeStartMs
         self.durationMs = track.durationMs
+        self.lastSavedPosMs = safeStartMs
+        self.onStateChange?(track, safeStartMs)
+
+        if safeStartMs > 0 {
+            let cmStart = CMTime(seconds: Double(safeStartMs) / 1000.0, preferredTimescale: 600)
+            avPlayer.seek(to: cmStart)
+        }
 
         let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
         timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
@@ -137,6 +173,12 @@ public final class AudioPlaybackManager {
                     if durSec.isFinite && durSec > 0 {
                         self.durationMs = Int64(durSec * 1000.0)
                     }
+                }
+                if let cur = self.currentTrack, abs(self.positionMs - self.lastSavedPosMs) >= 3_000 {
+                    self.lastSavedPosMs = self.positionMs
+                    var snapshot = cur
+                    if self.durationMs > 0 { snapshot.durationMs = self.durationMs }
+                    self.onStateChange?(snapshot, self.positionMs)
                 }
             }
         }

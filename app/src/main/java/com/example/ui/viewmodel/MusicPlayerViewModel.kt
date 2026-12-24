@@ -249,6 +249,12 @@ class MusicPlayerViewModel(
     private var hasLoadedInitialDiscover = false
     private var hasLoadedInitialYoutube = false
     private var activeQueueTracks: List<MusicTrack> = emptyList()
+    private var restoredLastTrack: MusicTrack? = null
+    private var restoredLastPositionMs: Long = 0L
+    private var lastPersistedTrackId: String? = null
+    private var lastPersistedPositionMs: Long = -1L
+    private var lastPersistedAtMs: Long = 0L
+    private var hasAppliedInitialLastTrack = false
 
     private val _playerState = MutableStateFlow(PlayerUiState())
     val playerState: StateFlow<PlayerUiState> = _playerState.asStateFlow()
@@ -365,6 +371,35 @@ class MusicPlayerViewModel(
                 _downloadedTracks.value = prefs.downloadedTracks
                 downloadManager.syncPersistedDownloads(prefs.downloadedTracks)
                 refreshLibrary(prefs.favoriteIds, prefs.importedUris, prefs.downloadedTracks)
+                if (!hasAppliedInitialLastTrack) {
+                    hasAppliedInitialLastTrack = true
+                    restoredLastPositionMs = prefs.lastPositionMs
+                    restoredLastTrack = (prefs.lastPlayedTrack
+                        ?: prefs.lastTrackId?.let { findTrackById(it) })
+                        ?.let { track ->
+                            resolveOfflineIfAvailable(track).copy(isFavorite = track.id in prefs.favoriteIds)
+                        }
+                    if (mediaController?.currentMediaItem == null && restoredLastTrack != null) {
+                        val savedTrack = restoredLastTrack!!
+                        _playerState.value = _playerState.value.copy(
+                            currentTrack = savedTrack,
+                            isPlaying = false,
+                            positionMs = restoredLastPositionMs.coerceIn(0L, savedTrack.durationMs.coerceAtLeast(restoredLastPositionMs)),
+                            durationMs = savedTrack.durationMs.coerceAtLeast(0L),
+                            shuffleEnabled = prefs.shuffleEnabled,
+                            repeatMode = prefs.repeatMode
+                        )
+                    }
+                } else {
+                    restoredLastTrack = restoredLastTrack?.let { it.copy(isFavorite = it.id in prefs.favoriteIds) }
+                    if (mediaController?.currentMediaItem == null && _playerState.value.currentTrack != null) {
+                        val cur = _playerState.value.currentTrack!!
+                        val updated = cur.copy(isFavorite = cur.id in prefs.favoriteIds)
+                        if (updated != cur) {
+                            _playerState.value = _playerState.value.copy(currentTrack = updated)
+                        }
+                    }
+                }
                 syncTrendingFavoriteFlags(prefs.favoriteIds)
             }
         }
@@ -645,34 +680,93 @@ class MusicPlayerViewModel(
 
     private fun findTrackById(id: String): MusicTrack? {
         return _allTracks.value.firstOrNull { it.id == id }
+            ?: _downloadedTracks.value.firstOrNull { it.id == id }
             ?: _trendingTracks.value.firstOrNull { it.id == id }
             ?: _discoverTracks.value.firstOrNull { it.id == id }
             ?: _youtubeTracks.value.firstOrNull { it.id == id }
             ?: _favoriteOnlineTracks.value.firstOrNull { it.id == id }
             ?: _cloudFavorites.value?.firstOrNull { it.id == id }
             ?: activeQueueTracks.firstOrNull { it.id == id }
+            ?: restoredLastTrack?.takeIf { it.id == id }
+    }
+
+    private fun persistLastTrackIfNeeded(track: MusicTrack, positionMs: Long, force: Boolean = false) {
+        val safePos = positionMs.coerceAtLeast(0L)
+        val now = System.currentTimeMillis()
+        val trackChanged = lastPersistedTrackId != track.id
+        val movedSignificantly = kotlin.math.abs(safePos - lastPersistedPositionMs) >= 2_500L
+        val elapsedEnough = (now - lastPersistedAtMs) >= 2_500L
+        if (!force && !trackChanged && !(movedSignificantly && elapsedEnough)) return
+
+        lastPersistedTrackId = track.id
+        lastPersistedPositionMs = safePos
+        lastPersistedAtMs = now
+        restoredLastTrack = track
+        restoredLastPositionMs = safePos
+        viewModelScope.launch {
+            preferences.saveLastPlayedTrack(track, safePos)
+        }
     }
 
     private fun syncFromController(controller: MediaController) {
-        val currentId = controller.currentMediaItem?.mediaId
-        val matched = currentId?.let { findTrackById(it) }
-        val duration = controller.duration.takeIf { it > 0L } ?: matched?.durationMs ?: 0L
+        val currentItem = controller.currentMediaItem
+        val currentId = currentItem?.mediaId
+        val repeatMode = when (controller.repeatMode) {
+            Player.REPEAT_MODE_ALL -> RepeatModeOption.ALL
+            Player.REPEAT_MODE_ONE -> RepeatModeOption.ONE
+            else -> RepeatModeOption.OFF
+        }
 
-        if (currentId != null) {
-            viewModelScope.launch { preferences.saveLastTrackId(currentId) }
+        if (currentId == null) {
+            val fallbackTrack = restoredLastTrack ?: _playerState.value.currentTrack
+            val fallbackPos = if (fallbackTrack != null) {
+                restoredLastPositionMs.coerceAtLeast(_playerState.value.positionMs.takeIf { _playerState.value.currentTrack?.id == fallbackTrack.id } ?: 0L)
+            } else 0L
+            _playerState.value = PlayerUiState(
+                currentTrack = fallbackTrack,
+                isPlaying = false,
+                positionMs = fallbackPos,
+                durationMs = fallbackTrack?.durationMs ?: 0L,
+                shuffleEnabled = controller.shuffleModeEnabled,
+                repeatMode = repeatMode
+            )
+            return
+        }
+
+        val matched = findTrackById(currentId) ?: currentItem.mediaMetadata.let { meta ->
+            val title = meta.title?.toString().orEmpty().ifBlank { return@let null }
+            val uri = currentItem.localConfiguration?.uri?.toString().orEmpty()
+            MusicTrack(
+                id = currentId,
+                title = title,
+                artist = meta.artist?.toString().orEmpty().ifBlank { "هنرمند ناشناس" },
+                album = meta.albumTitle?.toString().orEmpty(),
+                durationMs = controller.duration.takeIf { it > 0L } ?: 0L,
+                mediaUri = uri,
+                artworkUri = meta.artworkUri?.toString().orEmpty()
+            )
+        }
+        val duration = controller.duration.takeIf { it > 0L } ?: matched?.durationMs ?: 0L
+        val pos = controller.currentPosition.coerceAtLeast(0L)
+
+        if (matched != null) {
+            val trackToSave = if (duration > 0L && matched.durationMs != duration) {
+                matched.copy(durationMs = duration)
+            } else matched
+            persistLastTrackIfNeeded(
+                track = trackToSave,
+                positionMs = pos,
+                force = !controller.isPlaying || lastPersistedTrackId != trackToSave.id
+            )
         }
 
         _playerState.value = PlayerUiState(
             currentTrack = matched,
             isPlaying = controller.isPlaying,
-            positionMs = controller.currentPosition.coerceAtLeast(0L),
+            positionMs = pos,
             durationMs = duration,
             shuffleEnabled = controller.shuffleModeEnabled,
-            repeatMode = when (controller.repeatMode) {
-                Player.REPEAT_MODE_ALL -> RepeatModeOption.ALL
-                Player.REPEAT_MODE_ONE -> RepeatModeOption.ONE
-                else -> RepeatModeOption.OFF
-            }
+            repeatMode = repeatMode
         )
     }
 
@@ -683,11 +777,20 @@ class MusicPlayerViewModel(
                 val controller = mediaController
                 if (controller != null && controller.isPlaying) {
                     val dur = controller.duration.takeIf { it > 0L } ?: _playerState.value.durationMs
+                    val pos = controller.currentPosition.coerceAtLeast(0L)
+                    val curTrack = _playerState.value.currentTrack
                     _playerState.value = _playerState.value.copy(
-                        positionMs = controller.currentPosition.coerceAtLeast(0L),
+                        positionMs = pos,
                         durationMs = dur,
                         isPlaying = true
                     )
+                    if (curTrack != null) {
+                        persistLastTrackIfNeeded(
+                            track = if (dur > 0L && curTrack.durationMs != dur) curTrack.copy(durationMs = dur) else curTrack,
+                            positionMs = pos,
+                            force = false
+                        )
+                    }
                 }
                 delay(350L)
             }
@@ -1166,7 +1269,7 @@ class MusicPlayerViewModel(
         playFromQueue(resolvedTarget, list, controller)
     }
 
-    fun playYoutubeTrack(track: MusicTrack) {
+    fun playYoutubeTrack(track: MusicTrack, startPositionMs: Long = 0L) {
         val controller = mediaController
         if (controller != null && _playerState.value.currentTrack?.id == track.id && controller.mediaItemCount > 0) {
             if (controller.isPlaying) {
@@ -1180,7 +1283,7 @@ class MusicPlayerViewModel(
 
         val offlineVersion = resolveOfflineIfAvailable(track)
         if (!offlineVersion.isOnline && offlineVersion.isDownloaded && controller != null) {
-            playFromQueue(offlineVersion, listOf(offlineVersion), controller)
+            playFromQueue(offlineVersion, listOf(offlineVersion), controller, startPositionMs)
             return
         }
 
@@ -1202,7 +1305,7 @@ class MusicPlayerViewModel(
                     mediaUri = stream.url,
                     youtubeVideoId = videoId
                 )
-                playFromQueue(resolvedTrack, listOf(resolvedTrack), controller)
+                playFromQueue(resolvedTrack, listOf(resolvedTrack), controller, startPositionMs)
                 return@launch
             }
 
@@ -1231,7 +1334,7 @@ class MusicPlayerViewModel(
                     artworkUri = track.artworkUri.ifBlank { fallbackTrack.artworkUri },
                     youtubeVideoId = videoId
                 )
-                playFromQueue(mergedTrack, listOf(mergedTrack), controller)
+                playFromQueue(mergedTrack, listOf(mergedTrack), controller, startPositionMs)
             } else {
                 _statusMessage.value = "پخش مستقیم این قطعه موقتاً برقرار نشد؛ اتصال اینترنت را بررسی کرده و دوباره تلاش کنید."
             }
@@ -1299,11 +1402,14 @@ class MusicPlayerViewModel(
     private fun playFromQueue(
         track: MusicTrack,
         queue: List<MusicTrack>,
-        controller: MediaController
+        controller: MediaController,
+        startPositionMs: Long = 0L
     ) {
+        val safeStartPos = startPositionMs.coerceAtLeast(0L)
         activeQueueTracks = queue
         val index = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        controller.setMediaItems(queue.map { repository.toMediaItem(it) }, index, 0L)
+        persistLastTrackIfNeeded(track, safeStartPos, force = true)
+        controller.setMediaItems(queue.map { repository.toMediaItem(it) }, index, safeStartPos)
         controller.prepare()
         controller.play()
         syncFromController(controller)
@@ -1314,7 +1420,9 @@ class MusicPlayerViewModel(
         if (controller.isPlaying) {
             controller.pause()
         } else if (controller.mediaItemCount == 0) {
-            val firstTrack = if (_activeTab.value == AppTab.ONLINE) {
+            val savedTrack = _playerState.value.currentTrack ?: restoredLastTrack
+            val resumePos = if (savedTrack != null) _playerState.value.positionMs.coerceAtLeast(0L) else 0L
+            val firstTrack = savedTrack ?: if (_activeTab.value == AppTab.ONLINE) {
                 when (_onlineSubSection.value) {
                     OnlineSubSection.TRENDING -> _trendingTracks.value.firstOrNull() ?: _discoverTracks.value.firstOrNull()
                     OnlineSubSection.DISCOVER -> _discoverTracks.value.firstOrNull() ?: _trendingTracks.value.firstOrNull()
@@ -1324,16 +1432,24 @@ class MusicPlayerViewModel(
                 _allTracks.value.firstOrNull() ?: _trendingTracks.value.firstOrNull()
             }
             if (firstTrack != null) {
-                if (firstTrack.youtubeVideoId.isNotBlank() || firstTrack.id.startsWith("ytm_")) {
-                    playYoutubeTrack(firstTrack)
-                } else if (firstTrack.isOnline) {
-                    if (_onlineSubSection.value == OnlineSubSection.DISCOVER && _discoverTracks.value.any { it.id == firstTrack.id }) {
-                        playDiscoverTrack(firstTrack)
-                    } else {
-                        playTrendingTrack(firstTrack)
-                    }
+                val resolved = resolveOfflineIfAvailable(firstTrack)
+                if (!resolved.isOnline && resolved.isDownloaded) {
+                    val libraryList = _allTracks.value.ifEmpty { listOf(resolved) }
+                    val queue = if (libraryList.any { it.id == resolved.id }) libraryList else listOf(resolved)
+                    playFromQueue(resolved, queue, controller, resumePos)
+                } else if (resolved.youtubeVideoId.isNotBlank() || resolved.id.startsWith("ytm_")) {
+                    playYoutubeTrack(resolved, resumePos)
+                } else if (resolved.isOnline) {
+                    val queue = when {
+                        _discoverTracks.value.any { it.id == resolved.id } -> _discoverTracks.value
+                        _trendingTracks.value.any { it.id == resolved.id } -> _trendingTracks.value
+                        else -> listOf(resolved)
+                    }.map { resolveOfflineIfAvailable(it) }
+                    playFromQueue(resolved, queue, controller, resumePos)
                 } else {
-                    playTrack(firstTrack)
+                    val list = filteredTracks.value.ifEmpty { _allTracks.value }.ifEmpty { listOf(resolved) }
+                    val queue = if (list.any { it.id == resolved.id }) list else listOf(resolved) + list
+                    playFromQueue(resolved, queue, controller, resumePos)
                 }
             }
         } else {
@@ -1370,6 +1486,9 @@ class MusicPlayerViewModel(
         val safePos = positionMs.coerceAtLeast(0L)
         controller.seekTo(safePos)
         _playerState.value = _playerState.value.copy(positionMs = safePos)
+        _playerState.value.currentTrack?.let { cur ->
+            persistLastTrackIfNeeded(cur, safePos, force = true)
+        }
     }
 
     fun toggleShuffle() {
@@ -1657,6 +1776,14 @@ class MusicPlayerViewModel(
     }
 
     override fun onCleared() {
+        val finalTrack = _playerState.value.currentTrack
+        val finalPos = _playerState.value.positionMs.coerceAtLeast(0L)
+        if (finalTrack != null) {
+            val prefs = preferences
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                runCatching { prefs.saveLastPlayedTrack(finalTrack, finalPos) }
+            }
+        }
         progressJob?.cancel()
         trendingLoadJob?.cancel()
         discoverLoadJob?.cancel()

@@ -603,7 +603,7 @@ private fun AnimatedAuthLogo(modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.ic_ava_music_fg_1794792983705),
+                painter = painterResource(id = R.drawable.ic_ava_music_launcher_fg),
                 contentDescription = stringResource(R.string.music_player_title),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

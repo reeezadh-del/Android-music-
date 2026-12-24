@@ -6,6 +6,8 @@ public final class MusicPreferencesStore {
         static let favoriteTracks = "ava_favorite_tracks"
         static let downloadedTracks = "ava_downloaded_tracks"
         static let importedTracks = "ava_imported_tracks"
+        static let lastPlayedTrack = "ava_last_played_track"
+        static let lastPositionMs = "ava_last_position_ms"
     }
 
     private let defaults: UserDefaults
@@ -71,6 +73,22 @@ public final class MusicPreferencesStore {
         saveTrackList(tracks, forKey: Keys.importedTracks)
     }
 
+    public func loadLastPlayedTrack() -> (track: MusicTrack?, positionMs: Int64) {
+        let pos = max(0, Int64(defaults.double(forKey: Keys.lastPositionMs)))
+        guard let data = defaults.data(forKey: Keys.lastPlayedTrack),
+              let track = try? decoder.decode(MusicTrack.self, from: data) else {
+            return (nil, 0)
+        }
+        return (track, pos)
+    }
+
+    public func saveLastPlayedTrack(_ track: MusicTrack, positionMs: Int64) {
+        if let data = try? encoder.encode(track) {
+            defaults.set(data, forKey: Keys.lastPlayedTrack)
+        }
+        defaults.set(Double(max(0, positionMs)), forKey: Keys.lastPositionMs)
+    }
+
     public func downloadsDirectory() -> URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let dir = docs.appendingPathComponent("AvaDownloads", isDirectory: true)
@@ -83,6 +101,15 @@ public final class MusicPreferencesStore {
     public func importsDirectory() -> URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let dir = docs.appendingPathComponent("AvaImports", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    public func artworksDirectory() -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("AvaArtworks", isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }

@@ -56,6 +56,67 @@ public final class MusicPlayerStore {
         self.downloadedTracks = prefs.loadDownloadedTracks()
         self.importedTracks = prefs.loadImportedTracks()
         refreshDownloadBadges()
+
+        self.playback.onStateChange = { track, posMs in
+            prefs.saveLastPlayedTrack(track, positionMs: posMs)
+        }
+        self.playback.onResumeNeeded = { [weak self] track, posMs in
+            self?.resumeTrack(track, startPositionMs: posMs)
+        }
+
+        let last = prefs.loadLastPlayedTrack()
+        if let saved = last.track {
+            let refreshed = resolveRestoredTrack(saved)
+            self.playback.restoreLastTrack(refreshed, positionMs: last.positionMs)
+        }
+    }
+
+    private func resolveRestoredTrack(_ track: MusicTrack) -> MusicTrack {
+        var copy = track
+        if let filename = copy.localFilename {
+            if copy.isDownloaded {
+                let fileUrl = preferences.downloadsDirectory().appendingPathComponent(filename)
+                if FileManager.default.fileExists(atPath: fileUrl.path) {
+                    copy.mediaUri = fileUrl.absoluteString
+                }
+            } else if copy.isImported {
+                let fileUrl = preferences.importsDirectory().appendingPathComponent(filename)
+                if FileManager.default.fileExists(atPath: fileUrl.path) {
+                    copy.mediaUri = fileUrl.absoluteString
+                }
+            }
+        }
+        if !copy.artworkUri.isEmpty, copy.artworkUri.hasPrefix("file://") {
+            let name = URL(string: copy.artworkUri)?.lastPathComponent ?? ""
+            if !name.isEmpty {
+                let artUrl = preferences.artworksDirectory().appendingPathComponent(name)
+                if FileManager.default.fileExists(atPath: artUrl.path) {
+                    copy.artworkUri = artUrl.absoluteString
+                } else {
+                    copy.artworkUri = ""
+                }
+            }
+        }
+        copy.isFavorite = favoriteTracks.contains(where: { $0.id == copy.id })
+        return copy
+    }
+
+    private func resumeTrack(_ track: MusicTrack, startPositionMs: Int64) {
+        if let offline = downloadedTracks.first(where: { $0.id == track.id }) {
+            playback.play(track: offline, queue: allLibraryTracks, startPositionMs: startPositionMs)
+            return
+        }
+        if !track.youtubeVideoId.isEmpty || track.id.hasPrefix("ytm_") {
+            Task { await playYoutubeTrack(track, startPositionMs: startPositionMs) }
+            return
+        }
+        if track.isOnline {
+            playback.play(track: track, queue: [track], startPositionMs: startPositionMs)
+        } else {
+            let refreshed = resolveRestoredTrack(track)
+            let queue = allLibraryTracks.contains(where: { $0.id == refreshed.id }) ? allLibraryTracks : [refreshed]
+            playback.play(track: refreshed, queue: queue, startPositionMs: startPositionMs)
+        }
     }
 
     public var allLibraryTracks: [MusicTrack] {
@@ -202,7 +263,7 @@ public final class MusicPlayerStore {
         }
     }
 
-    public func playYoutubeTrack(_ track: MusicTrack) async {
+    public func playYoutubeTrack(_ track: MusicTrack, startPositionMs: Int64 = 0) async {
         let videoId = track.youtubeVideoId.isEmpty
             ? track.id.replacingOccurrences(of: "ytm_", with: "")
             : track.youtubeVideoId
@@ -213,7 +274,7 @@ public final class MusicPlayerStore {
             var resolved = track
             resolved.mediaUri = stream.url
             resolvingYoutubeTrackId = nil
-            playback.play(track: resolved, queue: [resolved])
+            playback.play(track: resolved, queue: [resolved], startPositionMs: startPositionMs)
             return
         }
         resolvingYoutubeTrackId = nil
@@ -289,6 +350,16 @@ public final class MusicPlayerStore {
                 let asset = AVURLAsset(url: destUrl)
                 let dur = try? await asset.load(.duration)
                 let durMs = dur.map { CMTimeGetSeconds($0) }.flatMap { $0.isFinite ? Int64($0 * 1000) : nil } ?? 0
+                var artworkUri = ""
+                if let metadata = try? await asset.load(.commonMetadata),
+                   let artworkItem = metadata.first(where: { $0.commonKey == .commonKeyArtwork }),
+                   let artData = try? await artworkItem.load(.dataValue),
+                   !artData.isEmpty {
+                    let artUrl = preferences.artworksDirectory().appendingPathComponent("\(id).jpg")
+                    if (try? artData.write(to: artUrl)) != nil {
+                        artworkUri = artUrl.absoluteString
+                    }
+                }
                 let rawName = url.deletingPathExtension().lastPathComponent
                 added.append(
                     MusicTrack(
@@ -298,6 +369,7 @@ public final class MusicPlayerStore {
                         album: "وارد شده",
                         durationMs: durMs,
                         mediaUri: destUrl.absoluteString,
+                        artworkUri: artworkUri,
                         isImported: true,
                         localFilename: filename
                     )

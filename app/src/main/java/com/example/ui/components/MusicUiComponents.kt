@@ -9,12 +9,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -79,8 +81,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -92,6 +96,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.player.AppTab
 import com.example.player.MusicTrack
@@ -315,6 +320,85 @@ fun AvaSearchField(
     )
 }
 
+private val DEFAULT_ARTWORK_GRADIENTS: List<Pair<Color, Color>> = listOf(
+    Color(0xFFFA2D48) to Color(0xFF8B1E4F), // Apple Crimson Rose
+    Color(0xFF5E5CE6) to Color(0xFF2B246E), // Deep Indigo Violet
+    Color(0xFF0A84FF) to Color(0xFF103F8A), // Sapphire Ocean
+    Color(0xFFFF6B35) to Color(0xFFB52B5A), // Sunset Coral
+    Color(0xFF00B894) to Color(0xFF0B5D63), // Emerald Teal
+    Color(0xFFBF5AF2) to Color(0xFF4A1B6D), // Magenta Plum
+    Color(0xFF30B0C7) to Color(0xFF164D6B), // Cyan Depth
+    Color(0xFFFF9F0A) to Color(0xFFB83B28)  // Amber Flame
+)
+
+@Composable
+fun DefaultAlbumArtwork(
+    seed: String,
+    modifier: Modifier = Modifier
+) {
+    val paletteIndex = (seed.hashCode() and Int.MAX_VALUE) % DEFAULT_ARTWORK_GRADIENTS.size
+    val (startColor, endColor) = DEFAULT_ARTWORK_GRADIENTS[paletteIndex]
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(startColor, endColor),
+                    start = Offset(0f, 0f),
+                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        val minDim = minOf(maxWidth, maxHeight)
+        val badgeSize = (minDim * 0.56f).coerceIn(22.dp, 128.dp)
+        val iconSize = (minDim * 0.34f).coerceIn(14.dp, 76.dp)
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = size.minDimension / 2f
+            val center = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                    center = Offset(size.width * 0.28f, size.height * 0.24f),
+                    radius = radius * 1.15f
+                ),
+                radius = radius * 1.4f,
+                center = center
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.14f),
+                radius = radius * 0.80f,
+                center = center,
+                style = Stroke(width = (radius * 0.03f).coerceAtLeast(1f))
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.10f),
+                radius = radius * 0.62f,
+                center = center,
+                style = Stroke(width = (radius * 0.025f).coerceAtLeast(0.8f))
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(badgeSize)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.20f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.34f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
 @Composable
 fun AlbumCoverImage(
     artworkUri: String,
@@ -322,21 +406,24 @@ fun AlbumCoverImage(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(10.dp)
 ) {
+    val context = LocalContext.current
+    val fallbackSeed = contentDescription.ifBlank { artworkUri.ifBlank { "ava_music" } }
     val fallback = @Composable {
-        Image(
-            painter = painterResource(id = R.drawable.img_default_album_art_1794792985728),
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+        DefaultAlbumArtwork(seed = fallbackSeed)
     }
 
     Box(modifier = modifier.clip(shape)) {
         if (artworkUri.isBlank()) {
             fallback()
         } else {
+            val request = remember(artworkUri, context) {
+                ImageRequest.Builder(context)
+                    .data(artworkUri)
+                    .crossfade(true)
+                    .build()
+            }
             SubcomposeAsyncImage(
-                model = artworkUri,
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

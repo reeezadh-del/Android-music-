@@ -53,7 +53,7 @@ class MainActivityStartupTest {
         val opts = BitmapFactory.Options().apply {
             inTargetDensity = DisplayMetrics.DENSITY_XXXHIGH
         }
-        val fgBitmap = BitmapFactory.decodeResource(res, R.drawable.ic_ava_music_fg_1794792983705, opts)
+        val fgBitmap = BitmapFactory.decodeResource(res, R.drawable.ic_ava_music_launcher_fg, opts)
         val artBitmap = BitmapFactory.decodeResource(res, R.drawable.img_default_album_art_1794792985728, opts)
 
         assertTrue(

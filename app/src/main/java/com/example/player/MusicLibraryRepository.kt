@@ -45,11 +45,17 @@ class MusicLibraryRepository(
                 else -> true
             }
             if (!fileExists) null
-            else track.copy(
-                isFavorite = track.id in favoriteIds,
-                isDownloaded = true,
-                isOnline = false
-            )
+            else {
+                val resolvedArt = track.artworkUri.ifBlank {
+                    extractAndCacheEmbeddedArtwork(context, parsed, track.id)
+                }
+                track.copy(
+                    artworkUri = resolvedArt,
+                    isFavorite = track.id in favoriteIds,
+                    isDownloaded = true,
+                    isOnline = false
+                )
+            }
         }
         val downloadedUris = validDownloaded.map { it.mediaUri }.toSet()
 
@@ -157,6 +163,8 @@ class MusicLibraryRepository(
         var album = ""
         var durationMs = 0L
 
+        var artworkUri = ""
+
         runCatching {
             val retriever = MediaMetadataRetriever()
             retriever.setDataSource(context, uri)
@@ -166,6 +174,10 @@ class MusicLibraryRepository(
             album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).orEmpty()
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
+            val picture = retriever.embeddedPicture
+            if (picture != null && picture.isNotEmpty()) {
+                artworkUri = cacheArtworkBytes(context, picture, id)
+            }
             retriever.release()
         }
 
@@ -188,7 +200,7 @@ class MusicLibraryRepository(
             album = album,
             durationMs = durationMs,
             mediaUri = uriStr,
-            artworkUri = "",
+            artworkUri = artworkUri,
             isFavorite = id in favoriteIds,
             isImported = true
         )
@@ -196,5 +208,44 @@ class MusicLibraryRepository(
 
     fun toMediaItem(track: MusicTrack): MediaItem {
         return AutoMediaLibraryTree.toPlayableMediaItem(track)
+    }
+
+    companion object {
+        fun extractAndCacheEmbeddedArtwork(
+            context: Context,
+            mediaUri: Uri,
+            trackId: String
+        ): String {
+            val safeName = trackId.replace(Regex("""[^A-Za-z0-9_-]"""), "_")
+            val cachedFile = java.io.File(java.io.File(context.filesDir, "artworks"), "$safeName.jpg")
+            if (cachedFile.exists() && cachedFile.length() > 0L) {
+                return Uri.fromFile(cachedFile).toString()
+            }
+            return runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, mediaUri)
+                    val picture = retriever.embeddedPicture
+                    if (picture != null && picture.isNotEmpty()) {
+                        cacheArtworkBytes(context, picture, trackId)
+                    } else ""
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }.getOrDefault("")
+        }
+
+        private fun cacheArtworkBytes(context: Context, bytes: ByteArray, trackId: String): String {
+            return runCatching {
+                val artDir = java.io.File(context.filesDir, "artworks").apply { mkdirs() }
+                val safeName = trackId.replace(Regex("""[^A-Za-z0-9_-]"""), "_")
+                val target = java.io.File(artDir, "$safeName.jpg")
+                target.outputStream().use { out ->
+                    out.write(bytes)
+                    out.flush()
+                }
+                Uri.fromFile(target).toString()
+            }.getOrDefault("")
+        }
     }
 }

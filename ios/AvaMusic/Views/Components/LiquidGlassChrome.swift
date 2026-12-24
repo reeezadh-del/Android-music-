@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct CenteredPageHeader<Leading: View, Trailing: View>: View {
     let title: String
@@ -45,17 +48,53 @@ struct AlbumArtworkView: View {
     let uri: String
     let size: CGFloat
     let cornerRadius: CGFloat
+    var title: String = ""
+
+    private static let palettes: [(Color, Color)] = [
+        (Color(red: 0.98, green: 0.18, blue: 0.28), Color(red: 0.55, green: 0.12, blue: 0.31)),
+        (Color(red: 0.37, green: 0.36, blue: 0.90), Color(red: 0.17, green: 0.14, blue: 0.43)),
+        (Color(red: 0.04, green: 0.52, blue: 1.00), Color(red: 0.06, green: 0.25, blue: 0.54)),
+        (Color(red: 1.00, green: 0.42, blue: 0.21), Color(red: 0.71, green: 0.17, blue: 0.35)),
+        (Color(red: 0.00, green: 0.72, blue: 0.58), Color(red: 0.04, green: 0.36, blue: 0.39)),
+        (Color(red: 0.75, green: 0.35, blue: 0.95), Color(red: 0.29, green: 0.11, blue: 0.43)),
+        (Color(red: 0.19, green: 0.69, blue: 0.78), Color(red: 0.09, green: 0.30, blue: 0.42)),
+        (Color(red: 1.00, green: 0.62, blue: 0.04), Color(red: 0.72, green: 0.23, blue: 0.16))
+    ]
+
+    private var palette: (Color, Color) {
+        let seed = title.isEmpty ? (uri.isEmpty ? "ava_music" : uri) : title
+        var hash: UInt64 = 5381
+        for scalar in seed.unicodeScalars {
+            hash = ((hash << 5) &+ hash) &+ UInt64(scalar.value)
+        }
+        let idx = Int(hash % UInt64(Self.palettes.count))
+        return Self.palettes[idx]
+    }
 
     var body: some View {
         Group {
-            if let url = URL(string: uri), !uri.isEmpty, uri.hasPrefix("http") {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
+            if let url = URL(string: uri), !uri.isEmpty {
+                if url.isFileURL {
+                    #if canImport(UIKit)
+                    if let uiImage = UIImage(contentsOfFile: url.path) {
+                        Image(uiImage: uiImage).resizable().scaledToFill()
+                    } else {
                         placeholder
                     }
+                    #else
+                    placeholder
+                    #endif
+                } else if uri.hasPrefix("http") {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        default:
+                            placeholder
+                        }
+                    }
+                } else {
+                    placeholder
                 }
             } else {
                 placeholder
@@ -66,12 +105,28 @@ struct AlbumArtworkView: View {
     }
 
     private var placeholder: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color.secondary.opacity(0.18))
+        let colors = palette
+        return ZStack {
+            LinearGradient(
+                colors: [colors.0, colors.1],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            Circle()
+                .stroke(Color.white.opacity(0.14), lineWidth: max(1, size * 0.02))
+                .frame(width: size * 0.80, height: size * 0.80)
+            Circle()
+                .stroke(Color.white.opacity(0.10), lineWidth: max(0.8, size * 0.015))
+                .frame(width: size * 0.62, height: size * 0.62)
+            Circle()
+                .fill(Color.white.opacity(0.20))
+                .overlay(
+                    Circle().stroke(Color.white.opacity(0.32), lineWidth: 0.75)
+                )
+                .frame(width: size * 0.56, height: size * 0.56)
             Image(systemName: "music.note")
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .font(.system(size: max(12, size * 0.30), weight: .bold))
+                .foregroundStyle(.white)
         }
     }
 }
@@ -91,7 +146,8 @@ struct LiquidGlassMiniPlayer: View {
                 AlbumArtworkView(
                     uri: track?.artworkUri ?? "",
                     size: 36,
-                    cornerRadius: 9
+                    cornerRadius: 9,
+                    title: track?.title ?? ""
                 )
 
                 VStack(alignment: .leading, spacing: 1) {
@@ -201,7 +257,7 @@ struct TrackRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AlbumArtworkView(uri: track.artworkUri, size: 50, cornerRadius: 10)
+            AlbumArtworkView(uri: track.artworkUri, size: 50, cornerRadius: 10, title: track.title)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
@@ -287,7 +343,8 @@ struct NowPlayingSheetView: View {
             AlbumArtworkView(
                 uri: track?.artworkUri ?? "",
                 size: 270,
-                cornerRadius: 22
+                cornerRadius: 22,
+                title: track?.title ?? ""
             )
             .shadow(radius: 20)
 

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -22,6 +23,8 @@ data class StoredMusicPrefs(
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatModeOption = RepeatModeOption.OFF,
     val lastTrackId: String? = null,
+    val lastPlayedTrack: MusicTrack? = null,
+    val lastPositionMs: Long = 0L,
     val isGuestMode: Boolean = false,
     val themeMode: AppThemeMode = AppThemeMode.LIGHT,
     val downloadedTracks: List<MusicTrack> = emptyList()
@@ -38,6 +41,8 @@ class MusicPreferences(private val context: Context) {
         val SHUFFLE_ENABLED = booleanPreferencesKey("shuffle_enabled")
         val REPEAT_MODE = stringPreferencesKey("repeat_mode")
         val LAST_TRACK_ID = stringPreferencesKey("last_track_id")
+        val LAST_PLAYED_TRACK = stringPreferencesKey("last_played_track_json")
+        val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
         val IS_GUEST_MODE = booleanPreferencesKey("is_guest_mode")
         val THEME_MODE = stringPreferencesKey("app_theme_mode")
         val DOWNLOADED_TRACKS = stringPreferencesKey("downloaded_tracks")
@@ -58,6 +63,12 @@ class MusicPreferences(private val context: Context) {
         } else {
             emptyList()
         }
+        val lastPlayedJson = prefs[Keys.LAST_PLAYED_TRACK]
+        val lastPlayedTrack = if (!lastPlayedJson.isNullOrBlank()) {
+            runCatching { json.decodeFromString<MusicTrack>(lastPlayedJson) }.getOrNull()
+        } else {
+            null
+        }
         StoredMusicPrefs(
             favoriteIds = prefs[Keys.FAVORITE_IDS] ?: emptySet(),
             importedUris = prefs[Keys.IMPORTED_URIS] ?: emptySet(),
@@ -66,6 +77,8 @@ class MusicPreferences(private val context: Context) {
             repeatMode = runCatching { RepeatModeOption.valueOf(repeatStr) }
                 .getOrDefault(RepeatModeOption.OFF),
             lastTrackId = prefs[Keys.LAST_TRACK_ID],
+            lastPlayedTrack = lastPlayedTrack,
+            lastPositionMs = (prefs[Keys.LAST_POSITION_MS] ?: 0L).coerceAtLeast(0L),
             isGuestMode = prefs[Keys.IS_GUEST_MODE] ?: false,
             themeMode = runCatching { AppThemeMode.valueOf(themeStr) }
                 .getOrDefault(AppThemeMode.LIGHT),
@@ -145,6 +158,25 @@ class MusicPreferences(private val context: Context) {
         }
     }
 
+    suspend fun saveLastPlayedTrack(track: MusicTrack, positionMs: Long = 0L) {
+        val safePos = positionMs.coerceAtLeast(0L)
+        val encoded = runCatching { json.encodeToString(track) }.getOrNull()
+        context.musicDataStore.edit { prefs ->
+            prefs[Keys.LAST_TRACK_ID] = track.id
+            if (encoded != null) {
+                prefs[Keys.LAST_PLAYED_TRACK] = encoded
+            }
+            prefs[Keys.LAST_POSITION_MS] = safePos
+        }
+    }
+
+    suspend fun saveLastPlaybackPosition(positionMs: Long) {
+        val safePos = positionMs.coerceAtLeast(0L)
+        context.musicDataStore.edit { prefs ->
+            prefs[Keys.LAST_POSITION_MS] = safePos
+        }
+    }
+
     suspend fun restoreFromDriveSnapshot(
         favoriteIds: Set<String>,
         favoriteOnlineTracks: List<MusicTrack>,
@@ -209,6 +241,8 @@ class MusicPreferences(private val context: Context) {
             prefs.remove(Keys.SHUFFLE_ENABLED)
             prefs.remove(Keys.REPEAT_MODE)
             prefs.remove(Keys.LAST_TRACK_ID)
+            prefs.remove(Keys.LAST_PLAYED_TRACK)
+            prefs.remove(Keys.LAST_POSITION_MS)
             prefs.remove(Keys.IS_GUEST_MODE)
         }
     }
