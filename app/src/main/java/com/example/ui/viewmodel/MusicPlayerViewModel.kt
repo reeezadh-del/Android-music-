@@ -1008,6 +1008,7 @@ class MusicPlayerViewModel(
     }
 
     fun openTrackSocialSheet(track: MusicTrack) {
+        if (!track.isOnline) return
         _activeSocialTrack.value = track
         _commentsError.value = null
         val trackKey = TrackSocialRepository.toTrackKey(track)
@@ -1080,6 +1081,7 @@ class MusicPlayerViewModel(
     }
 
     fun toggleTrackReaction(track: MusicTrack, reaction: TrackReactionType) {
+        if (!track.isOnline) return
         val repo = trackSocialRepository
         if (repo == null || !isCloudSocialActive()) {
             _statusMessage.value = "برای ثبت ری‌اکت لطفاً ابتدا با حساب گوگل وارد شوید"

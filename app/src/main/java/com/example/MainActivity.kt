@@ -1720,11 +1720,15 @@ fun SimpleMusicPlayerScreen(
                     onCycleRepeat = viewModel::cycleRepeatMode,
                     onToggleFavorite = { viewModel.toggleFavorite(activeTrack) },
                     socialSummary = trackSocialSummaries[activeTrack.id] ?: TrackReactionSummary(),
-                    onToggleReaction = { reaction ->
-                        viewModel.toggleTrackReaction(activeTrack, reaction)
+                    onToggleReaction = if (activeTrack.isOnline) {
+                        { reaction -> viewModel.toggleTrackReaction(activeTrack, reaction) }
+                    } else {
+                        null
                     },
-                    onOpenComments = {
-                        viewModel.openTrackSocialSheet(activeTrack)
+                    onOpenComments = if (activeTrack.isOnline) {
+                        { viewModel.openTrackSocialSheet(activeTrack) }
+                    } else {
+                        null
                     },
                     downloadStatus = downloadStates[activeTrack.id],
                     onDownloadClick = { viewModel.downloadTrack(activeTrack) }
@@ -1733,7 +1737,7 @@ fun SimpleMusicPlayerScreen(
         }
 
         val socialTrack = activeSocialTrack
-        if (socialTrack != null) {
+        if (socialTrack != null && socialTrack.isOnline) {
             TrackSocialBottomSheet(
                 track = socialTrack,
                 summary = activeTrackSummary,
